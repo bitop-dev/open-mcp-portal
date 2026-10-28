@@ -3145,6 +3145,21 @@ type AutomationTokenKind string
 // AutomationTokenScope platform:read: the platform-admin API's read operations. platform:write: its provisioning operations (never token management, roles, reviews or settings that widen trust). servers:read and servers:write: a team's MCP servers (write never deletes, approves capabilities or changes gateways or members). A write scope includes its read scope. docs/automation-tokens.md lists the operations.
 type AutomationTokenScope string
 
+// BrowserSession defines model for BrowserSession.
+type BrowserSession struct {
+	ClientIp  string    `json:"clientIp"`
+	CreatedAt time.Time `json:"createdAt"`
+	Current   bool      `json:"current"`
+
+	// ExpiresAt Absolute expiry; an idle limit may end it earlier
+	ExpiresAt time.Time          `json:"expiresAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// LastSeenAt Activity recorded at most once a minute
+	LastSeenAt time.Time `json:"lastSeenAt"`
+	UserAgent  string    `json:"userAgent"`
+}
+
 // CallPayload What a call sent and received, as captured (redacted, then truncated). Never contains the identity JWT, provider tokens, client credentials or the server's static header.
 type CallPayload struct {
 	// Arguments The call's arguments (tools/call, prompts/get) or {"uri": <exposed URI>} (resources/read)
@@ -5581,6 +5596,11 @@ type RetentionSettingsUpdate struct {
 // Revision Increases on every change. Send it back in If-Match.
 type Revision = int64
 
+// RevokeSessionsInput defines model for RevokeSessionsInput.
+type RevokeSessionsInput struct {
+	KeepCurrent *bool `json:"keepCurrent,omitempty"`
+}
+
 // ScopeList OAuth scopes exactly as the provider names them (RFC 6749 scope characters, no spaces or quotes); duplicates collapse. Use the provider's canonical names (the ones its token response returns), otherwise the gateway can't tell that they were granted.
 type ScopeList = []string
 
@@ -6365,6 +6385,11 @@ type RetentionSettingsReply struct {
 	Data RetentionSettings `json:"data"`
 }
 
+// SessionListReply defines model for SessionListReply.
+type SessionListReply struct {
+	Data []BrowserSession `json:"data"`
+}
+
 // TeamLimitsReply defines model for TeamLimitsReply.
 type TeamLimitsReply struct {
 	Data TeamLimits `json:"data"`
@@ -7003,6 +7028,9 @@ type UpdateMyNotificationPreferencesJSONRequestBody = NotificationPreferencesUpd
 
 // SetMyServerSecretJSONRequestBody defines body for SetMyServerSecret for application/json ContentType.
 type SetMyServerSecretJSONRequestBody = SetServerSecret
+
+// SignOutEverywhereJSONRequestBody defines body for SignOutEverywhere for application/json ContentType.
+type SignOutEverywhereJSONRequestBody = RevokeSessionsInput
 
 // DecideOAuthConsentJSONRequestBody defines body for DecideOAuthConsent for application/json ContentType.
 type DecideOAuthConsentJSONRequestBody = OAuthConsentDecision

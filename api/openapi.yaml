@@ -3169,6 +3169,95 @@ paths:
           $ref: '#/components/responses/ErrorReply'
         '404':
           $ref: '#/components/responses/ErrorReply'
+  /v1/me/sessions:
+    get:
+      tags: [me]
+      operationId: listMySessions
+      summary: Active browser sessions, newest first (session only)
+      responses:
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '200':
+          $ref: '#/components/responses/SessionListReply'
+        '401':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/me/sessions/{sessionId}:
+    parameters:
+    - name: sessionId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    delete:
+      tags: [me]
+      operationId: revokeMySession
+      summary: End one of the caller's browser sessions (session only)
+      description: Cancels connect flows bound to that session. Unknown and foreign sessions are both 404.
+      responses:
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '200':
+          $ref: '#/components/responses/OkReply'
+        '401':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/me/sessions/revoke-all:
+    post:
+      tags: [me]
+      operationId: signOutEverywhere
+      summary: End all browser sessions, optionally keeping this one (session only)
+      description: Does not disconnect OAuth connected apps or other credentials. Cancels connect flows bound to ended sessions.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevokeSessionsInput'
+      responses:
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '200':
+          $ref: '#/components/responses/OkReply'
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '401':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/admin/users/{userId}/sessions:
+    parameters:
+    - $ref: '#/components/parameters/UserIdParam'
+    get:
+      tags: [admin]
+      operationId: adminListUserSessions
+      summary: Active browser sessions of a person (platform admins only, session only)
+      responses:
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '200':
+          $ref: '#/components/responses/SessionListReply'
+        '401':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+    delete:
+      tags: [admin]
+      operationId: adminRevokeUserSessions
+      summary: End all browser sessions of a person (platform admins only, session only)
+      description: Audited with a count, not session metadata. Cancels connect flows bound to ended sessions; other credentials remain.
+      responses:
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '200':
+          $ref: '#/components/responses/OkReply'
+        '401':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
   /v1/me/oauth-grants:
     get:
       tags:
@@ -6207,6 +6296,18 @@ components:
         type: string
         format: uuid
   responses:
+    SessionListReply:
+      description: Active browser sessions, newest first
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BrowserSession'
     AuditPageReply:
       description: A page of audit entries, newest first
       content:
@@ -6377,6 +6478,21 @@ components:
               data:
                 $ref: '#/components/schemas/UsageReport'
   schemas:
+    BrowserSession:
+      type: object
+      required: [id, createdAt, lastSeenAt, expiresAt, userAgent, clientIp, current]
+      properties:
+        id: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+        lastSeenAt: {type: string, format: date-time, description: Activity recorded at most once a minute}
+        expiresAt: {type: string, format: date-time, description: Absolute expiry; an idle limit may end it earlier}
+        userAgent: {type: string}
+        clientIp: {type: string}
+        current: {type: boolean}
+    RevokeSessionsInput:
+      type: object
+      properties:
+        keepCurrent: {type: boolean, default: false}
     AuditActor:
       type: object
       description: Who made the change, resolved when the log is read

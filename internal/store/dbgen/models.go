@@ -725,6 +725,7 @@ type Session struct {
 	ClientIP    string
 	CreatedAt   time.Time
 	ExpiresAt   time.Time
+	LastSeenAt  time.Time
 }
 
 type SigningKey struct {
