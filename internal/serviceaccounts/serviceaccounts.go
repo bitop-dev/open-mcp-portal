@@ -86,7 +86,7 @@ var (
 // (internal/gateways).
 type Gateways interface {
 	UsableByServiceAccount(ctx context.Context, teamID uuid.UUID, role string, ids []uuid.UUID) ([]dbgen.Gateway, []uuid.UUID, error)
-	ListForServiceAccount(ctx context.Context, teamID uuid.UUID, role string) ([]gateways.Mine, error)
+	ListForServiceAccount(ctx context.Context, teamID uuid.UUID, role string, accountIDs ...uuid.UUID) ([]gateways.Mine, error)
 }
 
 // Service manages service accounts.
@@ -236,7 +236,7 @@ func (s *Service) Gateways(ctx context.Context, a authz.Actor, ref string, id uu
 	if err != nil {
 		return nil, err
 	}
-	return s.gateways.ListForServiceAccount(ctx, ta.team.ID, sa.Role)
+	return s.gateways.ListForServiceAccount(ctx, ta.team.ID, sa.Role, sa.ID)
 }
 
 // AdminListParams narrows and pages the list of every team's accounts.
