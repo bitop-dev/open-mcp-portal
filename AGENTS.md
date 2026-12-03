@@ -5,13 +5,16 @@ Conventions for building and testing are in [CONTRIBUTING.md](CONTRIBUTING.md), 
 with an AI agent on this repository. For a fresh machine/session, start with
 [docs/agent-handoff.md](docs/agent-handoff.md); confirm its release stop point against `docs/status.md` and GitHub.
 
-- **v0.15.3 released 2026-11-21.** The Go security rebuild, database pool setting, provider credential fixes,
-  call-log purges (#106), and held audit envelopes (#93) shipped with migrations 66–67. The published image moved to
-  `ghcr.io/bitop-dev/open-mcp-portal`. v0.15.2 and older images stay under `ncecere`. v0.15.0 was tagged but
-  never published (image CVE gate) and is listed as unpublished in `scripts/previous-release.sh`.
-  Follow-ups are in [docs/status.md](docs/status.md). Decisions 95+ and migrations 68+ are unallocated.
-  Allocate them from the main thread only. Parked on GitHub: `parked/terraform-provider` and
-  `parked/keyprovider-transit` (#41, deferred). Do not infer v1.0.0 approval.
+- **v0.16.0 released 2026-12-03.** Four-wave hard-pass bug-fix and optimization release (PRs #141–#144, release PR #145):
+  audit-stream/retention & credential fixes, gateway query-budget reduction (-26% to -30% on `tools/call`), non-blocking
+  provider refresh leases (#107), opt-in `UPSTREAM_CONNECTION_POOLING` (#105, Decision 95), SQL/loop optimizations
+  (#117, #136, #137), OpenAPI `audit.sink_*` events (#121), web UI fixes and 28-component dead-code pruning (#138, #139),
+  zero Go complexity allowlist (`23 → 0`), test hardening (#118), and doc/CI cleanup (#122, #140), with expand-only
+  migrations 68–69. Published image: `ghcr.io/bitop-dev/open-mcp-portal@sha256:82533d3c47d5ecfbdcb5eba7f3a4f4b7475e38e213f628cecbbcac8afa9c16bc`.
+  v0.15.2 and older images stay under `ncecere`. v0.15.0 was tagged but never published (image CVE gate) and is listed
+  as unpublished in `scripts/previous-release.sh`. Follow-ups are in [docs/status.md](docs/status.md).
+  Decisions 96+ and migrations 70+ are unallocated. Allocate them from the main thread only. Parked on GitHub:
+  `parked/terraform-provider` and `parked/keyprovider-transit` (#41, deferred). Do not infer v1.0.0 approval.
 - **Guards.** `make lint` runs staticcheck and `scripts/check-go-quality.py`: Go source files stay at 600 lines or
   fewer, test files at 1,000, functions at a complexity of 30 (the allowlist only shrinks). `TestMCPQueryBudget` pins
   the database statements per gateway request; change a budget only when the change is intended.

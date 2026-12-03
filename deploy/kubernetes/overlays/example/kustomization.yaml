@@ -32,7 +32,7 @@ resources:
 images:
   - name: ghcr.io/bitop-dev/open-mcp-portal
     newTag: v0.16.0
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    digest: sha256:82533d3c47d5ecfbdcb5eba7f3a4f4b7475e38e213f628cecbbcac8afa9c16bc
 
 configMapGenerator:
   - name: open-mcp-portal-config

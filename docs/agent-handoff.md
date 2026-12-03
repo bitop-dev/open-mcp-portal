@@ -1,13 +1,19 @@
-# Agent handoff: v0.15.3 released 2026-11-21
+# Agent handoff: v0.16.0 released 2026-12-03
 
-[v0.15.3](releases/v0.15.3.md) is published and verified at `e859260`. It includes the Go security
-rebuild, configurable database pool, provider credential fixes, faster call-log retention and the durable
-audit hold marker. Migrations 66 and 67 shipped. #106 and #93 are closed. #107 remains open.
-The new image is `ghcr.io/bitop-dev/open-mcp-portal`. Images through v0.15.2 use
-`ghcr.io/ncecere/open-mcp-portal`. See [status](status.md) for evidence and next work.
+[v0.16.0](releases/v0.16.0.md) is published and verified at `5d01245` (multi-arch index
+`ghcr.io/bitop-dev/open-mcp-portal@sha256:82533d3c47d5ecfbdcb5eba7f3a4f4b7475e38e213f628cecbbcac8afa9c16bc`).
+It ships the four-wave hard-pass bug-fix and optimization sweep (PRs #141–#144, release PR #145):
+audit-stream/retention & credential fixes, gateway query-budget reduction, non-blocking provider
+refresh leases (#107), opt-in `UPSTREAM_CONNECTION_POOLING` (#105, Decision 95), SQL/loop optimizations,
+OpenAPI `audit.sink_*` events (#121), web UI fixes & 28-component pruning, zero Go complexity allowlist,
+test hardening (#118), and doc/CI cleanup (#122). Expand-only migrations 68 and 69 shipped; Decisions 96+
+and migrations 70+ are unallocated. Issues #105, #107, #116–#122, and #132–#140 are closed.
+See [status](status.md) for evidence and remaining work.
 Parked: `parked/terraform-provider` and `parked/keyprovider-transit` (#41). v1.0.0 remains the owner's decision.
 
-**Prior releases:** v0.15.2 shipped performance and maintainability improvements (migration 65).
+**Prior releases:** [v0.15.3](releases/v0.15.3.md) (`e859260`, migrations 66–67) moved the published image
+to `ghcr.io/bitop-dev/open-mcp-portal` (images through v0.15.2 use `ghcr.io/ncecere/open-mcp-portal`).
+v0.15.2 shipped performance and maintainability improvements (migration 65).
 v0.15.1 shipped signed audit checkpoints and webhook sinks (migrations 63–64). v0.15.0 was tagged
 but never published after its image scan failed. Keep all release tags immutable.
 
