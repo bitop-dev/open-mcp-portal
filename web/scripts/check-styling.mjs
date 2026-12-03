@@ -2,7 +2,7 @@
 /*
  * Styling and behaviour policy for the Open MCP Portal web app, adapted from bitop-ui's
  * scripts/check-styling.mjs. The UI library (src/components/ui, installed
- * from bitop-ui with the shadcn CLI) and every page follow the same rules:
+ * from bitop-ui with the bitop CLI) and every page follow the same rules:
  * Base UI + CSS Modules + CSS variables. Fails (exit 1) with one actionable
  * line per violation:
  *
@@ -160,7 +160,7 @@ function checkFile(file, text, css) {
         continue;
       }
       const reason = bannedReason(packageName(spec));
-      if (reason) fail(`${rel(file)}:${lineOf(text, m.index)}`, `imports "${spec}" (${reason})`, "use a bitop-ui component (npx shadcn@latest add @bitop/<name>) or @base-ui/react + a CSS Module");
+      if (reason) fail(`${rel(file)}:${lineOf(text, m.index)}`, `imports "${spec}" (${reason})`, "use a bitop-ui component (npx @bitop-dev/cli add <name>) or @base-ui/react + a CSS Module");
     }
   }
 }
@@ -224,7 +224,7 @@ const info = new Map();
 for (const name of items) {
   const dir = path.join(uiDir, name);
   if (!/^[a-z][a-z0-9-]*$/.test(name) || !fs.existsSync(path.join(dir, `${name}.tsx`))) {
-    fail(rel(dir), "is not a bitop-ui item (expected <name>/<name>.tsx)", "install it with `npx shadcn@latest add @bitop/<name>`, or move app-specific code to src/components or src/pages");
+    fail(rel(dir), "is not a bitop-ui item (expected <name>/<name>.tsx)", "install it with `npx @bitop-dev/cli add <name>`, or move app-specific code to src/components or src/pages");
   }
   let base = false;
   let handrolled = null;
@@ -255,7 +255,7 @@ function reachesBaseUi(name, seen = new Set()) {
 }
 for (const [name, i] of info) {
   if (DISPLAY_ONLY.has(name)) {
-    if (i.interactive) fail(`ui item ${name}`, `is display-only but has interactive code at ${i.interactive}`, "reinstall it from bitop-ui (npx shadcn@latest add @bitop/" + name + " --overwrite)");
+    if (i.interactive) fail(`ui item ${name}`, `is display-only but has interactive code at ${i.interactive}`, "reinstall it from bitop-ui (npx @bitop-dev/cli add " + name + " --overwrite)");
     continue;
   }
   if (!reachesBaseUi(name)) fail(`ui item ${name}`, "is not built on Base UI (no @base-ui/react import, directly or through another ui item)", "reinstall it from bitop-ui");

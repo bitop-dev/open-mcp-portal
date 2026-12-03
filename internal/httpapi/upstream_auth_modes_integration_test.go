@@ -835,8 +835,13 @@ func TestEverySecretKindNeverLeaksAnywhere(t *testing.T) {
 		_, raw := e.admin.raw("GET", p, nil, nil)
 		e.seen = append(e.seen, string(raw))
 	}
-	time.Sleep(300 * time.Millisecond) // calls are recorded after the answer
-	ids := e.scalar(`SELECT coalesce(string_agg(call_id::text, ','), '') FROM mcp_call_payloads`)
+	var ids string
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		ids = e.scalar(`SELECT coalesce(string_agg(call_id::text, ','), '') FROM mcp_call_payloads`)
+		if ids != "" {
+			break
+		}
+	}
 	if ids == "" {
 		t.Fatal("no payload was captured, so the check proves nothing")
 	}

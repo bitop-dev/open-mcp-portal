@@ -19,7 +19,7 @@
  * added). Lower MAX_LINE as they are reformatted, and don't add new lines over 160.
  *
  * Skipped: the bitop-ui components (src/components/ui/**, managed by the
- * shadcn CLI) and the generated API types (src/api/schema.gen.ts).
+ * bitop CLI) and the generated API types (src/api/schema.gen.ts).
  * Aim lower when you write code: about 350 lines per file and 120 per
  * component; split by feature (see README.md).
  *

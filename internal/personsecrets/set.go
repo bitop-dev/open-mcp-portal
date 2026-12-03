@@ -87,38 +87,9 @@ func (s *Service) Set(ctx context.Context, a authz.Actor, serverID uuid.UUID, in
 		if err != nil && !errors.Is(store.NotFound(err), store.ErrNotFound) {
 			return err
 		}
-		if in.Value == nil && !exists {
-			return errValueNeeded
-		}
-		action := ""
-		var row dbgen.PersonSecret
-		switch {
-		case in.Value != nil && exists:
-			ct, err := s.box.Seal([]byte(value), registry.PersonSecretAAD(cur.ID))
-			if err != nil {
-				return err
-			}
-			row, err = q.ReplacePersonSecret(ctx, dbgen.ReplacePersonSecretParams{ID: cur.ID, Origin: origin, SecretCipher: ct,
-				Hint: hintOf(value)})
-			if err != nil {
-				return err
-			}
-			action = "person_secret.rotate"
-		case in.Value != nil:
-			id := uuid.New()
-			ct, err := s.box.Seal([]byte(value), registry.PersonSecretAAD(id))
-			if err != nil {
-				return err
-			}
-			row, err = q.InsertPersonSecret(ctx, dbgen.InsertPersonSecretParams{ID: id, UserID: u.ID, ServerID: serverID, Origin: origin,
-				SecretCipher: ct, Hint: hintOf(value)})
-			if err != nil {
-				return err
-			}
-			action = "person_secret.create"
-		default:
-			row = cur
-			action = ""
+		row, action, err := s.upsertSecretValue(ctx, q, u.ID, serverID, origin, in.Value, value, cur, exists)
+		if err != nil {
+			return err
 		}
 		if in.Value != nil {
 			// Its open links are done.
@@ -161,6 +132,30 @@ func (s *Service) Set(ctx context.Context, a authz.Actor, serverID uuid.UUID, in
 	return s.mine(ctx, u, sv, ref)
 }
 
+func (s *Service) upsertSecretValue(ctx context.Context, q *dbgen.Queries, userID, serverID uuid.UUID, origin string, rawVal *string, value string, cur dbgen.PersonSecret, exists bool) (dbgen.PersonSecret, string, error) {
+	if rawVal == nil {
+		if !exists {
+			return dbgen.PersonSecret{}, "", errValueNeeded
+		}
+		return cur, "", nil
+	}
+	if exists {
+		ct, err := s.box.Seal([]byte(value), registry.PersonSecretAAD(cur.ID))
+		if err != nil {
+			return dbgen.PersonSecret{}, "", err
+		}
+		row, err := q.ReplacePersonSecret(ctx, dbgen.ReplacePersonSecretParams{ID: cur.ID, Origin: origin, SecretCipher: ct, Hint: hintOf(value)})
+		return row, "person_secret.rotate", err
+	}
+	id := uuid.New()
+	ct, err := s.box.Seal([]byte(value), registry.PersonSecretAAD(id))
+	if err != nil {
+		return dbgen.PersonSecret{}, "", err
+	}
+	row, err := q.InsertPersonSecret(ctx, dbgen.InsertPersonSecretParams{ID: id, UserID: userID, ServerID: serverID, Origin: origin, SecretCipher: ct, Hint: hintOf(value)})
+	return row, "person_secret.create", err
+}
+
 // hintOf is the last four characters of a secret (every secret here has at
 // least eight).
 func hintOf(v string) string {
@@ -186,7 +181,8 @@ func (s *Service) AdminRevoke(ctx context.Context, a authz.Actor, userID, server
 
 func (s *Service) revoke(ctx context.Context, a authz.Actor, userID, serverID uuid.UUID, reason string) error {
 	return store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		if _, err := q.LockMCPServer(ctx, serverID); errors.Is(store.NotFound(err), store.ErrNotFound) {
+		sv, err := q.LockMCPServer(ctx, serverID)
+		if errors.Is(store.NotFound(err), store.ErrNotFound) {
 			return errNoSecret
 		} else if err != nil {
 			return err
@@ -199,10 +195,6 @@ func (s *Service) revoke(ctx context.Context, a authz.Actor, userID, serverID uu
 		if errors.Is(store.NotFound(err), store.ErrNotFound) {
 			return errNoSecret
 		} else if err != nil {
-			return err
-		}
-		sv, err := q.GetMCPServer(ctx, serverID)
-		if err != nil {
 			return err
 		}
 		e := a.Audit("person_secret.revoke", "person_secret", row.ID.String())

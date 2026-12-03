@@ -220,42 +220,8 @@ func (p *patchRequest) group() (groupChange, error) {
 		path := strings.ToLower(o.path)
 		switch {
 		case o.path == "":
-			if o.op == "remove" {
-				return c, badRequest("noTarget", "remove needs a path")
-			}
-			var obj map[string]json.RawMessage
-			if err := json.Unmarshal(o.value, &obj); err != nil {
-				return c, badRequest("invalidValue", "A PATCH without a path needs an object value")
-			}
-			for k, v := range lowerKeys(obj) {
-				switch k {
-				case "displayname":
-					s, err := stringValue(v, "displayName")
-					if err != nil {
-						return c, err
-					}
-					c.displayName = &s
-				case "externalid":
-					s, err := stringValue(v, "externalId")
-					if err != nil {
-						return c, err
-					}
-					var ext *string
-					if s != "" {
-						ext = &s
-					}
-					c.externalID = &ext
-				case "members":
-					ids, err := memberIDs(v)
-					if err != nil {
-						return c, err
-					}
-					kind := memberAdd
-					if o.op == "replace" {
-						kind = memberReplace
-					}
-					c.members = append(c.members, memberAction{kind, ids})
-				}
+			if err := applyGroupObject(&c, o.op, o.value); err != nil {
+				return c, err
 			}
 		case extension(o.path):
 		case path == "displayname":
@@ -280,21 +246,8 @@ func (p *patchRequest) group() (groupChange, error) {
 			}
 			c.externalID = &ext
 		case path == "members":
-			ids, err := memberIDs(o.value)
-			if err != nil {
+			if err := applyGroupMembers(&c, o.op, o.value); err != nil {
 				return c, err
-			}
-			switch o.op {
-			case "add":
-				c.members = append(c.members, memberAction{memberAdd, ids})
-			case "replace":
-				c.members = append(c.members, memberAction{memberReplace, ids})
-			case "remove":
-				if ids == nil {
-					c.members = append(c.members, memberAction{memberReplace, nil})
-				} else {
-					c.members = append(c.members, memberAction{memberRemove, ids})
-				}
 			}
 		case memberValuePathRE.MatchString(o.path):
 			if o.op != "remove" {
@@ -312,4 +265,65 @@ func (p *patchRequest) group() (groupChange, error) {
 		}
 	}
 	return c, nil
+}
+
+func applyGroupObject(c *groupChange, op string, raw json.RawMessage) error {
+	if op == "remove" {
+		return badRequest("noTarget", "remove needs a path")
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return badRequest("invalidValue", "A PATCH without a path needs an object value")
+	}
+	for k, v := range lowerKeys(obj) {
+		switch k {
+		case "displayname":
+			s, err := stringValue(v, "displayName")
+			if err != nil {
+				return err
+			}
+			c.displayName = &s
+		case "externalid":
+			s, err := stringValue(v, "externalId")
+			if err != nil {
+				return err
+			}
+			var ext *string
+			if s != "" {
+				ext = &s
+			}
+			c.externalID = &ext
+		case "members":
+			ids, err := memberIDs(v)
+			if err != nil {
+				return err
+			}
+			kind := memberAdd
+			if op == "replace" {
+				kind = memberReplace
+			}
+			c.members = append(c.members, memberAction{kind, ids})
+		}
+	}
+	return nil
+}
+
+func applyGroupMembers(c *groupChange, op string, raw json.RawMessage) error {
+	ids, err := memberIDs(raw)
+	if err != nil {
+		return err
+	}
+	switch op {
+	case "add":
+		c.members = append(c.members, memberAction{memberAdd, ids})
+	case "replace":
+		c.members = append(c.members, memberAction{memberReplace, ids})
+	case "remove":
+		if ids == nil {
+			c.members = append(c.members, memberAction{memberReplace, nil})
+		} else {
+			c.members = append(c.members, memberAction{memberRemove, ids})
+		}
+	}
+	return nil
 }

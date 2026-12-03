@@ -32,6 +32,7 @@ import (
 	"github.com/ncecere/open-mcp-portal/internal/registry"
 	"github.com/ncecere/open-mcp-portal/internal/retention"
 	"github.com/ncecere/open-mcp-portal/internal/scim"
+	"github.com/ncecere/open-mcp-portal/internal/secrets"
 	"github.com/ncecere/open-mcp-portal/internal/serviceaccounts"
 	"github.com/ncecere/open-mcp-portal/internal/store/dbgen"
 	"github.com/ncecere/open-mcp-portal/internal/teams"
@@ -72,6 +73,8 @@ type Deps struct {
 	// attention (docs/admin-overview.md).
 	Automation *automation.Service
 	Notify     *notify.Service
+	// Secrets encrypts and decrypts stored sink secrets when supplied.
+	Secrets *secrets.Box
 	// AuditSinkClient optionally supplies the dedicated audit destination guard.
 	AuditSinkClient *upstream.Client
 	Overview        *overview.Service

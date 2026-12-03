@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ncecere/open-mcp-portal/internal/automation"
 	"github.com/ncecere/open-mcp-portal/internal/httpapi/apitypes"
@@ -650,12 +649,12 @@ func TestTokenStandingRules(t *testing.T) {
 	}
 	e.run(`UPDATE automation_tokens SET revoked_at = NULL WHERE digest = $1`, digest(pub))
 
-	// Expiry boundary: a token that expires now is expired.
-	e.run(`UPDATE automation_tokens SET expires_at = now() + interval '2 seconds' WHERE digest = $1`, digest(pub))
+	// Expiry boundary: a token before expiry works; past expiry is rejected immediately.
+	e.run(`UPDATE automation_tokens SET expires_at = now() + interval '1 hour' WHERE digest = $1`, digest(pub))
 	if got := status(pub, get("/v1/teams/bravo/mcp-servers")); got != 200 {
-		t.Errorf("a token with seconds left: %d", got)
+		t.Errorf("a token before expiry: %d", got)
 	}
-	time.Sleep(2100 * time.Millisecond)
+	e.run(`UPDATE automation_tokens SET expires_at = now() - interval '1 second' WHERE digest = $1`, digest(pub))
 	if got := status(pub, get("/v1/teams/bravo/mcp-servers")); got != 401 {
 		t.Errorf("a token past its expiry: %d", got)
 	}

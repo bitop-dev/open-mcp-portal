@@ -114,6 +114,9 @@ file named by `OMP_CONFIG_FILE`. Each secret can also be read from a file named 
 | `SMTP_HOST`, `SMTP_FROM`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TLS` | optional | Notification email; off without `SMTP_HOST`. See [Notifications and automation tokens](#notifications-and-automation-tokens). `SMTP_PASSWORD` is a secret (`SMTP_PASSWORD_FILE` works). |
 | `NOTIFICATION_INTERVAL` | optional | The notification dispatcher's tick (default `15s`, 5s to 10m). |
 | `NOTIFY_WEBHOOK_ALLOWED_NETWORKS` | optional | Internal networks and hosts **webhook destinations** may use (default empty: public https only). Separate from `UPSTREAM_ALLOWED_NETWORKS`. |
+| `AUDIT_STREAM_ENABLED` | optional | Enable audit stream sealing and webhook sink delivery on this replica (default `false`). See [Operating audit webhook sinks](audit-sinks-operations.md). |
+| `AUDIT_MIN_RETENTION_DAYS` | optional | Migration-role audit retention floor in days (30 to 3650; default `30`), applied by `migrate`. |
+| `AUDIT_STREAM_ALLOWED_NETWORKS` | optional | Internal networks and hosts **audit webhook sinks** may use (default empty: public https only). Separate from `UPSTREAM_ALLOWED_NETWORKS` and `NOTIFY_WEBHOOK_ALLOWED_NETWORKS`. |
 | `OIDC_ALLOWED_EMAIL_DOMAINS`, `OIDC_GROUPS_CLAIM`, `INSTANCE_NAME`, `ORG_NAME`, `SUPPORT_URL`, … | optional | |
 
 Generate keys. `ENCRYPTION_KEY`, `ENCRYPTION_KEY_PREVIOUS` and `API_KEY_PEPPER` must each decode to exactly 32 bytes:

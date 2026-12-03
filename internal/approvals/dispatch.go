@@ -182,22 +182,9 @@ func (s *Service) Begin(ctx context.Context, in BeginInput) (Plan, error) {
 		}
 		// Try all configured digest keys during key rotation; the newest attempt
 		// wins, so an explicit renewal supersedes an older remembered denial.
-		var found dbgen.ApprovalRequest
-		foundAny := false
-		for _, key := range s.keys {
-			args := argumentDigest(key, canonical)
-			digest := bindingDigest(key, in.Binding, rule.ID, rule.Revision, args)
-			r, e := q.FindApprovalRequestBinding(ctx, digest)
-			if noRows(e) {
-				continue
-			}
-			if e != nil {
-				return e
-			}
-			if !foundAny || r.CreatedAt.After(found.CreatedAt) || (r.CreatedAt.Equal(found.CreatedAt) && r.ID.String() > found.ID.String()) {
-				found = r
-				foundAny = true
-			}
+		found, foundAny, e := s.findNewestBinding(ctx, q, in.Binding, *rule, canonical)
+		if e != nil {
+			return e
 		}
 		if foundAny {
 			found, e = q.LockApprovalRequest(ctx, found.ID)
@@ -237,6 +224,27 @@ func (s *Service) Begin(ctx context.Context, in BeginInput) (Plan, error) {
 		return Plan{}, err
 	}
 	return plan, nil
+}
+
+func (s *Service) findNewestBinding(ctx context.Context, q *dbgen.Queries, b Binding, rule Rule, canonical []byte) (dbgen.ApprovalRequest, bool, error) {
+	var found dbgen.ApprovalRequest
+	foundAny := false
+	for _, key := range s.keys {
+		args := argumentDigest(key, canonical)
+		digest := bindingDigest(key, b, rule.ID, rule.Revision, args)
+		r, err := q.FindApprovalRequestBinding(ctx, digest)
+		if noRows(err) {
+			continue
+		}
+		if err != nil {
+			return dbgen.ApprovalRequest{}, false, err
+		}
+		if !foundAny || r.CreatedAt.After(found.CreatedAt) || (r.CreatedAt.Equal(found.CreatedAt) && r.ID.String() > found.ID.String()) {
+			found = r
+			foundAny = true
+		}
+	}
+	return found, foundAny, nil
 }
 func (s *Service) insertRequest(ctx context.Context, q *dbgen.Queries, a *authz.Actor, b Binding, rule Rule, id uuid.UUID, args, digest string, cipher []byte, truncated, redacted bool) (dbgen.ApprovalRequest, error) {
 	// The advisory lock is held by Begin/Renew. Old-epoch pending rows
@@ -305,15 +313,7 @@ func (s *Service) Consume(ctx context.Context, plan Plan) error {
 		if r.Status != Approved || !liveDeadline(r, at) {
 			return ErrUnavailable
 		}
-		validBinding := false
-		for _, key := range s.keys {
-			expected := bindingDigest(key, plan.Binding, r.RuleID, r.RuleRevision, plan.Receipt.ArgsDigest)
-			if hmac.Equal([]byte(expected), []byte(r.BindingDigest)) && hmac.Equal([]byte(expected), []byte(plan.BindingDigest)) {
-				validBinding = true
-				break
-			}
-		}
-		if !validBinding || r.ReviewRevision != plan.Receipt.ReviewRevision || r.ArgsDigest != plan.Receipt.ArgsDigest || r.RuleRevision != plan.Receipt.RuleRevision || r.RuleID != plan.Receipt.RuleID {
+		if !s.bindingMatchesPlan(plan, r) {
 			return ErrUnavailable
 		}
 		rule, e := s.currentRequestRule(ctx, q, r, epoch)
@@ -344,6 +344,23 @@ func (s *Service) Consume(ctx context.Context, plan Plan) error {
 	if err != nil {
 		return err
 	}
+	return s.checkPostCommitDeadlines(plan)
+}
+
+func (s *Service) bindingMatchesPlan(plan Plan, r dbgen.ApprovalRequest) bool {
+	if r.ReviewRevision != plan.Receipt.ReviewRevision || r.ArgsDigest != plan.Receipt.ArgsDigest || r.RuleRevision != plan.Receipt.RuleRevision || r.RuleID != plan.Receipt.RuleID {
+		return false
+	}
+	for _, key := range s.keys {
+		expected := bindingDigest(key, plan.Binding, r.RuleID, r.RuleRevision, plan.Receipt.ArgsDigest)
+		if hmac.Equal([]byte(expected), []byte(r.BindingDigest)) && hmac.Equal([]byte(expected), []byte(plan.BindingDigest)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) checkPostCommitDeadlines(plan Plan) error {
 	// A slow commit acknowledgement must not turn an elapsed credential or
 	// approval deadline into a dispatch permit. Spending remains committed;
 	// never retry it or claim the upstream side effect happened.

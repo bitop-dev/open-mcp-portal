@@ -33,7 +33,7 @@ actual source/published browser/secondary-audience/quota checks and previous-v0.
 Main/tag CI, both CNI smokes, signed native images and independent signature/SPDX/provenance/checksum/
 runtime verification passed at immutable source `c36ed3c6bbb8765004d243d1fc0bb37a8f80d106` and digest
 `f73129a94cfdc8cc2badc6b2f1e21b74bd0bbc1fd6144afbb50f1986c592c960`. See [failover](upstream-failover.md),
-[release notes](releases/v0.8.0.md) and [acceptance](https://github.com/ncecere/open-mcp-portal/issues/33#issuecomment-6499585660).
+[release notes](releases/v0.8.0.md) and [acceptance](https://github.com/bitop-dev/open-mcp-portal/issues/33#issuecomment-6499585660).
 Keep published owner-mobile/health-mobile contrast and review-dialog aria-hidden-focus/contrast incompletes
 explicit; they are not whole-product accessibility acceptance. The evidence/image-pin follow-up passed.
 
@@ -46,8 +46,8 @@ smoke/ingress/restore, actual upgrade/rollback/canary and three-replica load che
 publication and independent signature/checksum/SPDX/SLSAv1/source/architecture verification. The actual
 published read-only restricted runtime reopened a pre-publication authenticated task handle and passed
 the full real-HTTP/browser smoke. Final tag CI/upgrade passed and
-[#35 is closed](https://github.com/ncecere/open-mcp-portal/issues/35#issuecomment-6514201092). The example
-image-pin/evidence follow-up `bcfb5e7` passed all seven CI jobs40998064377 and five Kubernetes jobs40998064220; [final confirmation](https://github.com/ncecere/open-mcp-portal/issues/35#issuecomment-6514713744). Both source and published editor-mobile contrast checks remain incomplete. See [status](status.md).
+[#35 is closed](https://github.com/bitop-dev/open-mcp-portal/issues/35#issuecomment-6514201092). The example
+image-pin/evidence follow-up `bcfb5e7` passed all seven CI jobs40998064377 and five Kubernetes jobs40998064220; [final confirmation](https://github.com/bitop-dev/open-mcp-portal/issues/35#issuecomment-6514713744). Both source and published editor-mobile contrast checks remain incomplete. See [status](status.md).
 #43's Kubernetes gates and #52's scanning design are closed (decision87); scanner follow-ups #70–#73
 are development work, not implemented scanning. **Previous baseline: v0.10.0 is published and independently verified; v0.10.1 is the current verified patch above.** #40 governance and #46 CLI are closed with scoped acceptance at immutable source `875ef01caf94254882d5d08b23c6fb7924594043`, tag object `1b86ddd5d435502c9f9d18644d1eadc57a594c42`, index `b6060f98b8efc256f76ecae23a0174eaa95de5116c4ba41687f7d7b37785bf13`. Four complete normal/race PostgreSQL suites in actual role modes,896 web tests, all local/main/tag/deployment/upgrade/canary/load gates and actual prior-published-image compatibility passed. Independent image/source/OIDC/SPDX/SLSAv1 verification and all six genuine CLI signatures/checksums/byte-identical rebuilds passed. Actual published read-only restricted runtime reopened a pre-publication task and preserved old ciphertext/confirmation; the signed Linux CLI passed the clean-home token-only workflow. Fourteen source and fourteen published browser states had zero violations/overflow; two open confirmation dialogs retain aria-hidden-focus/contrast incompletes. Other-OS execution, real client/provider/pilot, natural-expiry soak and whole-product security/accessibility are not claimed. See [release notes](releases/v0.10.0.md) for the interrupted original pre-schema50 upstream-task gap and completed separate proofs. The evidence/example-pin follow-up is validated separately; do not move the tag. Migrations49/50 are immutable; future DDL is51+ only after inspecting integrated state. There are24 open issues:16 development/eight real-world. The #36 SCIM
 preflight is a draft with unresolved parent-review objections, not accepted policy or implementation. Never move/reuse an existing tag.

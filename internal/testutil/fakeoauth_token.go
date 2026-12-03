@@ -65,86 +65,92 @@ func (f *FakeOAuth) token(w http.ResponseWriter, r *http.Request) {
 		f.fail(w, http.StatusBadRequest, "invalid_target")
 		return
 	}
-	var scopes []string
 	resource := r.PostForm.Get("resource")
 	switch r.PostForm.Get("grant_type") {
 	case "authorization_code":
-		f.mu.Lock()
-		hook := f.BeforeCodeExchange
-		f.mu.Unlock()
-		if hook != nil {
-			hook()
-		}
-		f.mu.Lock()
-		c, ok := f.codes[r.PostForm.Get("code")]
-		delete(f.codes, r.PostForm.Get("code"))
-		f.mu.Unlock()
-		if !ok || c.redirectURI != r.PostForm.Get("redirect_uri") || c.clientID != clientID ||
-			(c.resource != "" && resource != "" && c.resource != resource) {
+		f.tokenAuthCode(w, r, clientID, resource)
+	case "refresh_token":
+		f.tokenRefresh(w, r, clientID, resource)
+	case "client_credentials":
+		f.clientCredentials(w, r, clientID, resource)
+	default:
+		f.fail(w, http.StatusBadRequest, "unsupported_grant_type")
+	}
+}
+
+func (f *FakeOAuth) tokenAuthCode(w http.ResponseWriter, r *http.Request, clientID, resource string) {
+	f.mu.Lock()
+	hook := f.BeforeCodeExchange
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	f.mu.Lock()
+	c, ok := f.codes[r.PostForm.Get("code")]
+	delete(f.codes, r.PostForm.Get("code"))
+	f.mu.Unlock()
+	if !ok || c.redirectURI != r.PostForm.Get("redirect_uri") || c.clientID != clientID ||
+		(c.resource != "" && resource != "" && c.resource != resource) {
+		f.fail(w, http.StatusBadRequest, "invalid_grant")
+		return
+	}
+	if resource == "" {
+		resource = c.resource
+	}
+	if c.challenge != "" {
+		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+		if base64.RawURLEncoding.EncodeToString(sum[:]) != c.challenge {
 			f.fail(w, http.StatusBadRequest, "invalid_grant")
 			return
 		}
-		if resource == "" {
-			resource = c.resource
-		}
-		if c.challenge != "" {
-			sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-			if base64.RawURLEncoding.EncodeToString(sum[:]) != c.challenge {
-				f.fail(w, http.StatusBadRequest, "invalid_grant")
+	}
+	g := fakeGrant{scopes: c.scopes, resource: resource, clientID: clientID}
+	f.issue(w, r, g, g)
+}
+
+func (f *FakeOAuth) tokenRefresh(w http.ResponseWriter, r *http.Request, clientID, resource string) {
+	f.mu.Lock()
+	f.refreshs++
+	f.refreshScopes = append(f.refreshScopes, r.PostForm.Get("scope"))
+	delay, failMode := f.RefreshDelay, f.FailRefresh
+	f.mu.Unlock()
+	time.Sleep(delay)
+	if f.failRefresh(w, failMode) {
+		return
+	}
+	f.mu.Lock()
+	rt := r.PostForm.Get("refresh_token")
+	g, ok := f.refresh[rt]
+	if ok && f.RotateRefresh {
+		delete(f.refresh, rt)
+	}
+	f.mu.Unlock()
+	if !ok || g.clientID != clientID {
+		f.fail(w, http.StatusBadRequest, "invalid_grant")
+		return
+	}
+	scopes := g.scopes
+	if resource == "" {
+		resource = g.resource
+	}
+	f.mu.Lock()
+	honour := f.HonourRefreshScope
+	if f.RefreshGrantedScopes != nil {
+		scopes = slices.Clone(f.RefreshGrantedScopes)
+	}
+	f.mu.Unlock()
+	if want := strings.FieldsFunc(r.PostForm.Get("scope"), func(r rune) bool { return r == ' ' || r == ',' }); honour && len(want) > 0 {
+		for _, sc := range want {
+			if !slices.Contains(g.scopes, sc) {
+				f.fail(w, http.StatusBadRequest, "invalid_scope")
 				return
 			}
 		}
-		scopes = c.scopes
-	case "refresh_token":
-		f.mu.Lock()
-		f.refreshs++
-		f.refreshScopes = append(f.refreshScopes, r.PostForm.Get("scope"))
-		delay, failMode := f.RefreshDelay, f.FailRefresh
-		f.mu.Unlock()
-		time.Sleep(delay)
-		if f.failRefresh(w, failMode) {
-			return
-		}
-		f.mu.Lock()
-		rt := r.PostForm.Get("refresh_token")
-		g, ok := f.refresh[rt]
-		if ok && f.RotateRefresh {
-			delete(f.refresh, rt)
-		}
-		f.mu.Unlock()
-		if !ok || g.clientID != clientID {
-			f.fail(w, http.StatusBadRequest, "invalid_grant")
-			return
-		}
-		scopes = g.scopes
-		if resource == "" {
-			resource = g.resource
-		}
-		f.mu.Lock()
-		honour := f.HonourRefreshScope
-		if f.RefreshGrantedScopes != nil {
-			scopes = slices.Clone(f.RefreshGrantedScopes)
-		}
-		f.mu.Unlock()
-		if want := strings.FieldsFunc(r.PostForm.Get("scope"), func(r rune) bool { return r == ' ' || r == ',' }); honour && len(want) > 0 {
-			for _, sc := range want {
-				if !slices.Contains(g.scopes, sc) {
-					f.fail(w, http.StatusBadRequest, "invalid_scope")
-					return
-				}
-			}
-			f.issue(w, r, fakeGrant{scopes: want, resource: resource, clientID: clientID}, g)
-			return
-		}
-	case "client_credentials":
-		f.clientCredentials(w, r, clientID, resource)
-		return
-	default:
-		f.fail(w, http.StatusBadRequest, "unsupported_grant_type")
+		f.issue(w, r, fakeGrant{scopes: want, resource: resource, clientID: clientID}, g)
 		return
 	}
-	g := fakeGrant{scopes: scopes, resource: resource, clientID: clientID}
-	f.issue(w, r, g, g)
+	out := fakeGrant{scopes: scopes, resource: resource, clientID: clientID}
+	f.issue(w, r, out, out)
 }
 
 // failRefresh answers a refresh as FailRefresh says; false: it works.

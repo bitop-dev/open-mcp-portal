@@ -127,159 +127,183 @@ func ScanBudget(ctx context.Context, raw []byte, origin string, budget time.Dura
 	return scan(ctx, raw, origin, budget, nil)
 }
 
-func scan(ctx context.Context, raw []byte, origin string, budget time.Duration, testRule func(string)) (out Result) {
-	out = Result{Status: "scanned", RulesetVersion: Version, Findings: []Finding{}}
-	defer func() {
-		if recover() != nil {
-			out.Status = "incomplete"
-			out.Reason = "panic"
-		}
-	}()
-	incomplete := func(reason string) { out.Status = "incomplete"; out.Reason = reason }
-	if len(raw) > MaxBytes {
-		incomplete("size")
+type scanner struct {
+	ctx       context.Context
+	out       Result
+	redactor  *secretrules.Redactor
+	ownOrigin *url.URL
+	testRule  func(string)
+}
+
+func (sc *scanner) incomplete(reason string) {
+	sc.out.Status = "incomplete"
+	sc.out.Reason = reason
+}
+
+func (sc *scanner) add(id, sev, ptr string, n int) {
+	if len(ptr) > 200 {
+		ptr = ptr[:strings.LastIndex(ptr[:200], "/")]
+	}
+	if n == 0 {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, budget)
+	if len(sc.out.Findings) >= MaxFindings {
+		sc.incomplete("size")
+		return
+	}
+	sc.out.Findings = append(sc.out.Findings, Finding{RuleID: id, Severity: sev, Count: min(n, 100000), Location: ptr})
+}
+
+func (sc *scanner) checkPhrases(normalized, ptr, key string) {
+	for i, p := range phrases {
+		if sc.ctx.Err() != nil {
+			sc.incomplete("budget")
+			return
+		}
+		if !phraseCandidate(p.id, normalized) {
+			continue
+		}
+		if p.id == "external_url" {
+			n := 0
+			if key == "description" && sc.ownOrigin != nil {
+				for _, link := range compiled[i].FindAllString(normalized, 128) {
+					u, e := url.Parse(link)
+					if e == nil && !strings.EqualFold(u.Host, sc.ownOrigin.Host) {
+						n++
+					}
+				}
+			}
+			sc.add("poison.external_url", "info", ptr, n)
+			continue
+		}
+		n := len(compiled[i].FindAllStringIndex(normalized, 100000))
+		sev := p.severity
+		if n > 0 && p.id == "sensitive_path" && instructionVerb.MatchString(normalized) {
+			sev = "high"
+		}
+		sc.add("poison."+p.id, sev, ptr, n)
+	}
+}
+
+func (sc *scanner) check(text, ptr, key string) {
+	if sc.testRule != nil {
+		sc.testRule(text)
+	}
+	if sc.ctx.Err() != nil {
+		sc.incomplete("budget")
+		return
+	}
+	if secretCandidate(text) {
+		for _, f := range sc.redactor.Find(text) {
+			sev := "high"
+			if f.RuleID == "secret.jwt" {
+				sev = "low"
+			}
+			sc.add(f.RuleID, sev, ptr, f.Count)
+		}
+	}
+	unicodeFind(text, key, func(id, sev string, n int) { sc.add("unicode."+id, sev, ptr, n) })
+	sc.checkPhrases(normalizePhrasing(text), ptr, key)
+	n := utf8.RuneCountInString(text)
+	if key == "description" && n > 2000 {
+		sc.add("length.description", "info", ptr, 1)
+	}
+	if (strings.Contains(ptr, "/inputSchema/") || strings.Contains(ptr, "/outputSchema/") || strings.Contains(ptr, "/arguments/")) && (key == "description" || key == "default" || key == "enum") && n > 1000 {
+		sc.add("length.schema_text", "low", ptr, 1)
+	}
+}
+
+func (sc *scanner) walk(v any, ptr, key string, depth int) {
+	if sc.ctx.Err() != nil {
+		sc.incomplete("budget")
+		return
+	}
+	if depth > 32 {
+		sc.incomplete("depth")
+		return
+	}
+	switch v := v.(type) {
+	case string:
+		sc.check(v, ptr, key)
+	case []any:
+		for i, x := range v {
+			sc.walk(x, ptr+"/"+strconv.Itoa(i), key, depth+1)
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for k := range v {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for i, k := range keys {
+			// Arbitrary schema keys can contain secrets: use a positional marker rather
+			// than reflecting attacker-controlled member names into evidence.
+			part := k
+			switch k {
+			case "name", "title", "description", "inputSchema", "outputSchema", "properties", "items", "type", "default", "enum", "arguments", "annotations":
+			default:
+				part = "@" + strconv.Itoa(i)
+			}
+			p := ptr + "/" + part
+			sc.check(k, p, "name")
+			sc.walk(v[k], p, k, depth+1)
+		}
+	}
+}
+
+func scan(ctx context.Context, raw []byte, origin string, budget time.Duration, testRule func(string)) (out Result) {
+	sc := &scanner{
+		out: Result{Status: "scanned", RulesetVersion: Version, Findings: []Finding{}},
+	}
+	defer func() {
+		if recover() != nil {
+			sc.incomplete("panic")
+		}
+		out = sc.out
+	}()
+	if len(raw) > MaxBytes {
+		sc.incomplete("size")
+		return
+	}
+	var cancel context.CancelFunc
+	sc.ctx, cancel = context.WithTimeout(ctx, budget)
 	defer cancel()
-	if ctx.Err() != nil {
-		incomplete("budget")
+	if sc.ctx.Err() != nil {
+		sc.incomplete("budget")
 		return
 	}
 	var root any
 	if json.Unmarshal(raw, &root) != nil {
-		incomplete("invalid_json")
+		sc.incomplete("invalid_json")
 		return
 	}
-	redactor := secretrules.NewRedactor(nil)
-	ownOrigin, _ := url.Parse(origin)
-	add := func(id, sev, ptr string, n int) {
-		if len(ptr) > 200 {
-			ptr = ptr[:strings.LastIndex(ptr[:200], "/")]
-		}
-		if n == 0 {
-			return
-		}
-		if len(out.Findings) >= MaxFindings {
-			incomplete("size")
-			return
-		}
-		out.Findings = append(out.Findings, Finding{RuleID: id, Severity: sev, Count: min(n, 100000), Location: ptr})
-	}
-	var walk func(any, string, string, int)
-	check := func(text, ptr, key string) {
-		if testRule != nil {
-			testRule(text)
-		}
-		if ctx.Err() != nil {
-			incomplete("budget")
-			return
-		}
-		if secretCandidate(text) {
-			for _, f := range redactor.Find(text) {
-				sev := "high"
-				if f.RuleID == "secret.jwt" {
-					sev = "low"
-				}
-				add(f.RuleID, sev, ptr, f.Count)
-			}
-		}
-		unicodeFind(text, key, func(id, sev string, n int) { add("unicode."+id, sev, ptr, n) })
-		normalized := normalizePhrasing(text)
-		for i, p := range phrases {
-			if ctx.Err() != nil {
-				incomplete("budget")
-				return
-			}
-			if !phraseCandidate(p.id, normalized) {
-				continue
-			}
-			if p.id == "external_url" {
-				n := 0
-				if key == "description" && ownOrigin != nil {
-					for _, link := range compiled[i].FindAllString(normalized, 128) {
-						u, e := url.Parse(link)
-						if e == nil && !strings.EqualFold(u.Host, ownOrigin.Host) {
-							n++
-						}
-					}
-				}
-				add("poison.external_url", "info", ptr, n)
-				continue
-			}
-			n := len(compiled[i].FindAllStringIndex(normalized, 100000))
-			sev := p.severity
-			if n > 0 && p.id == "sensitive_path" && instructionVerb.MatchString(normalized) {
-				sev = "high"
-			}
-			add("poison."+p.id, sev, ptr, n)
-		}
-		n := utf8.RuneCountInString(text)
-		if key == "description" && n > 2000 {
-			add("length.description", "info", ptr, 1)
-		}
-		if (strings.Contains(ptr, "/inputSchema/") || strings.Contains(ptr, "/outputSchema/") || strings.Contains(ptr, "/arguments/")) && (key == "description" || key == "default" || key == "enum") && n > 1000 {
-			add("length.schema_text", "low", ptr, 1)
-		}
-	}
-	walk = func(v any, ptr, key string, depth int) {
-		if ctx.Err() != nil {
-			incomplete("budget")
-			return
-		}
-		if depth > 32 {
-			incomplete("depth")
-			return
-		}
-		switch v := v.(type) {
-		case string:
-			check(v, ptr, key)
-		case []any:
-			for i, x := range v {
-				walk(x, ptr+"/"+strconv.Itoa(i), key, depth+1)
-			}
-		case map[string]any:
-			keys := make([]string, 0, len(v))
-			for k := range v {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for i, k := range keys {
-				// Arbitrary schema keys can contain secrets: use a positional marker rather
-				// than reflecting attacker-controlled member names into evidence.
-				part := k
-				switch k {
-				case "name", "title", "description", "inputSchema", "outputSchema", "properties", "items", "type", "default", "enum", "arguments", "annotations":
-				default:
-					part = "@" + strconv.Itoa(i)
-				}
-				p := ptr + "/" + part
-				check(k, p, "name")
-				walk(v[k], p, k, depth+1)
-			}
-		}
-	}
-	walk(root, "", "", 0)
-	if ctx.Err() != nil {
-		incomplete("budget")
+	sc.redactor = secretrules.NewRedactor(nil)
+	sc.ownOrigin, _ = url.Parse(origin)
+	sc.testRule = testRule
+	sc.walk(root, "", "", 0)
+	if sc.ctx.Err() != nil {
+		sc.incomplete("budget")
 	}
 	return
 }
 
 func ascii(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }
-func unicodeFind(s, key string, add func(string, string, int)) {
-	asciiOnly := true
+
+func asciiControlCount(s string) (int, bool) {
 	control := 0
 	for i := 0; i < len(s); i++ {
 		if s[i] >= 128 {
-			asciiOnly = false
-			break
+			return 0, false
 		}
 		if s[i] < 32 && s[i] != '\t' && s[i] != '\n' && s[i] != '\r' || s[i] == 127 {
 			control++
 		}
 	}
-	if asciiOnly {
+	return control, true
+}
+
+func unicodeFind(s, key string, add func(string, string, int)) {
+	if control, asciiOnly := asciiControlCount(s); asciiOnly {
 		add("control", "medium", control)
 		return
 	}
@@ -287,66 +311,87 @@ func unicodeFind(s, key string, add func(string, string, int)) {
 	counts := map[string]int{}
 	isolate := 0
 	for i := 0; i < len(rs); i++ {
-		r := rs[i]
-		between := i > 0 && i+1 < len(rs) && ascii(rs[i-1]) && ascii(rs[i+1])
-		switch {
-		case r >= 0xe0000 && r <= 0xe007f:
-			// Ignore a complete emoji tag sequence after the black-flag base.
-			end := i
-			for end+1 < len(rs) && rs[end+1] >= 0xe0000 && rs[end+1] <= 0xe007f {
-				end++
-			}
-			if !(i > 0 && rs[i-1] == 0x1f3f4 && rs[end] == 0xe007f) {
-				counts["tag_chars"] += end - i + 1
-			}
-			i = end
-		case r >= 0x202a && r <= 0x202e:
-			counts["bidi_override"]++
-		case r >= 0x2066 && r <= 0x2068:
-			isolate++
-		case r == 0x2069:
-			if isolate == 0 {
-				counts["bidi_isolate_unbalanced"]++
-			} else {
-				isolate--
-			}
-		case r == 0x200e || r == 0x200f || r == 0x61c:
-			counts["bidi_mark"]++
-		case r == 0x200d || r == 0x200c:
-			if between {
-				add("joiner", "medium", 1)
-			} else {
-				counts["joiner"]++
-			}
-		case payloadVariationSelector(r):
-			if i == 0 || payloadVariationSelector(rs[i-1]) || rs[i-1] < 0x2300 {
-				counts["variation_selector"]++
-			}
-		case r == 0xad:
-			if i > 1 && invisible(rs[i-1]) && invisible(rs[i-2]) {
-				counts["invisible"]++
-			} else if between {
-				add("invisible", "low", 1)
-			}
-		case r == 0x200b || r == 0x2060 || r == 0xfeff || r == 0x180e || r == 0x34f:
-			if between || i > 1 && invisible(rs[i-1]) && invisible(rs[i-2]) {
-				counts["invisible"]++
-			}
-		case unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r':
-			counts["control"]++
-		case unicode.Is(unicode.Co, r) || r >= 0xfdd0 && r <= 0xfdef || r&0xffff >= 0xfffe:
-			counts["private_use"]++
-		}
+		i = classifyUnicodeAt(rs, i, counts, &isolate, add)
 	}
 	counts["bidi_isolate_unbalanced"] += isolate
 	if key == "name" && mixedScript(s) {
 		counts["mixed_script_name"]++
 	}
-
 	for _, r := range ruleCatalog {
 		if r.Group == "unicode" {
 			add(strings.TrimPrefix(r.ID, "unicode."), r.Severity, counts[strings.TrimPrefix(r.ID, "unicode.")])
 		}
+	}
+}
+
+func classifyUnicodeAt(rs []rune, i int, counts map[string]int, isolate *int, add func(string, string, int)) int {
+	r := rs[i]
+	if r >= 0xe0000 && r <= 0xe007f {
+		// Ignore a complete emoji tag sequence after the black-flag base.
+		end := i
+		for end+1 < len(rs) && rs[end+1] >= 0xe0000 && rs[end+1] <= 0xe007f {
+			end++
+		}
+		if !(i > 0 && rs[i-1] == 0x1f3f4 && rs[end] == 0xe007f) {
+			counts["tag_chars"] += end - i + 1
+		}
+		return end
+	}
+	between := i > 0 && i+1 < len(rs) && ascii(rs[i-1]) && ascii(rs[i+1])
+	if classifyBidi(r, counts, isolate) {
+		return i
+	}
+	classifyInvisibleOrControl(rs, i, between, counts, add)
+	return i
+}
+
+func classifyBidi(r rune, counts map[string]int, isolate *int) bool {
+	switch {
+	case r >= 0x202a && r <= 0x202e:
+		counts["bidi_override"]++
+	case r >= 0x2066 && r <= 0x2068:
+		*isolate++
+	case r == 0x2069:
+		if *isolate == 0 {
+			counts["bidi_isolate_unbalanced"]++
+		} else {
+			*isolate--
+		}
+	case r == 0x200e || r == 0x200f || r == 0x61c:
+		counts["bidi_mark"]++
+	default:
+		return false
+	}
+	return true
+}
+
+func classifyInvisibleOrControl(rs []rune, i int, between bool, counts map[string]int, add func(string, string, int)) {
+	r := rs[i]
+	switch {
+	case r == 0x200d || r == 0x200c:
+		if between {
+			add("joiner", "medium", 1)
+		} else {
+			counts["joiner"]++
+		}
+	case payloadVariationSelector(r):
+		if i == 0 || payloadVariationSelector(rs[i-1]) || rs[i-1] < 0x2300 {
+			counts["variation_selector"]++
+		}
+	case r == 0xad:
+		if i > 1 && invisible(rs[i-1]) && invisible(rs[i-2]) {
+			counts["invisible"]++
+		} else if between {
+			add("invisible", "low", 1)
+		}
+	case r == 0x200b || r == 0x2060 || r == 0xfeff || r == 0x180e || r == 0x34f:
+		if between || i > 1 && invisible(rs[i-1]) && invisible(rs[i-2]) {
+			counts["invisible"]++
+		}
+	case unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r':
+		counts["control"]++
+	case unicode.Is(unicode.Co, r) || r >= 0xfdd0 && r <= 0xfdef || r&0xffff >= 0xfffe:
+		counts["private_use"]++
 	}
 }
 

@@ -141,13 +141,6 @@ func Run(ctx context.Context, mode string, cfg config.Config, log *slog.Logger) 
 	if !deps.WebBuilt {
 		log.Warn("web UI not built; run `make web` before building")
 	}
-	var auditBox *secrets.Box
-	if cfg.AuditStreamEnabled {
-		auditBox, err = secretBox(cfg)
-		if err != nil {
-			return err
-		}
-	}
 	var metricsLn net.Listener
 	var msrv *http.Server
 	if cfg.MetricsAddr != "" {
@@ -181,9 +174,9 @@ func Run(ctx context.Context, mode string, cfg config.Config, log *slog.Logger) 
 	goLoop(func() { deps.Identity.RotationLoop(loopCtx, log) })
 	goLoop(func() { deps.Retention.Loop(loopCtx) })
 	if cfg.AuditStreamEnabled {
-		goLoop(func() { (auditstream.Sealer{Pool: pool}).Loop(loopCtx, log, auditBox) })
+		goLoop(func() { (auditstream.Sealer{Pool: pool}).Loop(loopCtx, log, deps.Secrets) })
 		goLoop(func() {
-			(&auditstream.Sender{Pool: pool, Box: auditBox, Client: notify.NewWebhookClient(cfg.AuditStreamAllowedNetworks, log)}).Loop(loopCtx, log)
+			(&auditstream.Sender{Pool: pool, Box: deps.Secrets, Client: notify.NewWebhookClient(cfg.AuditStreamAllowedNetworks, log)}).Loop(loopCtx, log)
 		})
 	}
 	goLoop(func() { deps.Usage.Loop(loopCtx) })
@@ -404,7 +397,7 @@ func NewDeps(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (httpapi.D
 	gws.AccessNotice = notify.AccessNotice
 	callSvc := calls.New(pool)
 	ret := retention.New(pool, retention.Config{Interval: cfg.RetentionInterval, BatchSize: int32(cfg.RetentionBatchSize)}, log)
-	ret.Hooks = []retention.Hook{provs.Cleanup, pers.Cleanup, rates.Cleanup, as.Cleanup, func(ctx context.Context) (int64, error) {
+	ret.Hooks = []retention.Hook{pers.Cleanup, as.Cleanup, func(ctx context.Context) (int64, error) {
 		return gws.CleanupGrants(ctx, int32(cfg.RetentionBatchSize))
 	}, func(ctx context.Context) (int64, error) {
 		return notifier.Purge(ctx, int32(cfg.RetentionBatchSize), func(kind string, n int64) {
@@ -486,6 +479,7 @@ func NewDeps(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (httpapi.D
 		Automation:      autoSvc,
 		SCIM:            scimSvc,
 		Notify:          notifier,
+		Secrets:         box,
 		Approvals:       approvalSvc,
 		Overview:        overviewSvc,
 		MCP: &mcpgw.Handler{Approvals: approvalSvc, Gateways: gws, Keys: keys, OAuth: as, ServiceAccounts: sas, Identity: ids, Registry: reg, Providers: provs, PersonSecrets: pers, Secrets: box, Tasks: taskStore,

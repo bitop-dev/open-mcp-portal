@@ -155,7 +155,6 @@ func (rc *request) needsExchangeLiveCheck(o gateways.Offer, attempt int) bool {
 // exchange makes a forwarded call, handling an oauth server's 401 and 403
 // challenges. ok false: it answered and recorded the call itself.
 func (rc *request) exchange(o gateways.Offer, rec *calls.Call, cred *providers.Credential, t upstream.Target, do exchangeFn) (any, bool, bool) {
-	ctx := rc.r.Context()
 	for attempt := 0; ; attempt++ {
 		// Credential acquisition and a post-401 renewal can both wait. Recheck
 		// every attempt, without changing the original merged args or binding.
@@ -181,101 +180,117 @@ func (rc *request) exchange(o gateways.Offer, rec *calls.Call, cred *providers.C
 			return nil, false, false
 		}
 		if !serverBound(cred) && errors.As(err, &ue) && attempt == 0 && ue.HTTPStatus == 401 && machineMode(o) {
-			// The server refused the portal's machine token: nothing ran, so
-			// get another (one request however many calls were refused) and
-			// retry once; a second 401 is class auth.
-			next, rerr := rc.h.Registry.RenewMachineToken(ctx, o.Server, t.BearerToken)
-			if rerr != nil {
-				rc.targetFailed(*rec, rerr)
-				return nil, false, false
+			if rc.renewMachineToken(o, rec, &t, err) {
+				continue
 			}
-			t.BearerToken = next
-			rc.scrub = append(rc.scrub, next)
-			if rc.capture != nil {
-				rc.capture.Secrets = append(rc.capture.Secrets, next)
-			}
-			if rc.noResend {
-				// A task creation or lifecycle exchange is sent exactly once. The
-				// fresh token serves the NEXT request; this one reports the refusal.
-				rc.upstreamFailed(*rec, err)
-				return nil, false, false
-			}
-			continue
+			return nil, false, false
 		}
 		if !serverBound(cred) || !errors.As(err, &ue) {
 			rc.upstreamFailed(*rec, err)
 			return nil, false, false
 		}
 		ch := oauthmeta.Bearer(ue.Challenge)
-		cc := rc.callContext(o)
 		switch {
 		case ue.HTTPStatus == 401 && ch != nil && ch.Error() != "insufficient_scope":
-			// invalid_token, none, or (GitHub) invalid_request: the token
-			// wasn't accepted, and a 401 means nothing was executed.
-			refused := err
-			var next providers.Credential
-			var err error
-			if rc.principal.account != nil {
-				next, err = rc.h.Providers.ServiceUpstreamRejected(ctx, o.Requires, rc.serviceCallContext(o), *cred, attempt == 0 && cred.Refreshable)
-			} else {
-				next, err = rc.h.Providers.UpstreamRejected(ctx, o.Requires, cc, *cred, attempt == 0 && cred.Refreshable)
-			}
-			var serviceErr *providers.ServiceCredentialError
-			var consent *providers.ConsentNeeded
-			var down *providers.UnavailableError
-			switch {
-			case err == nil:
-				if rc.noResend {
-					// Refreshed for the next request; never sent twice here.
-					rc.upstreamFailed(*rec, refused)
-					return nil, false, false
-				}
-				// Refreshed: retry once with the new token.
-				cred = &next
+			if next, retry := rc.handleUpstreamUnauthorized(o, rec, cred, attempt, err); retry {
+				cred = next
 				t.BearerToken = next.AccessToken
 				rc.scrub = append(rc.scrub, next.AccessToken)
 				if rc.capture != nil {
 					rc.capture.Secrets = append(rc.capture.Secrets, next.AccessToken)
 				}
 				continue
-			case errors.As(err, &serviceErr):
-				rc.serviceConnectionDenied(o, serviceErr, rec)
-			case errors.Is(err, providers.ErrProviderNotAllowed):
-				rc.providerNotAllowed(o.Requires, rec)
-			case errors.As(err, &consent):
-				rc.needsAuthorization(o, consent, rec, ClassUpstreamUnauthorized)
-			case errors.As(err, &down):
-				rc.providerUnavailable(o, rec)
-			case errors.Is(err, providers.ErrProviderDisabled):
-				rc.providerDisabled(o.Requires, rec)
-			default:
-				rc.internal(err)
 			}
 			return nil, false, false
 		case ue.HTTPStatus == 403 && ch != nil && ch.Error() == "insufficient_scope":
-			var err error = providers.ErrInsufficientScope
-			if rc.principal.account == nil {
-				err = rc.h.Providers.StepUp(ctx, o.Requires, cc, ch.Scopes())
-			}
-			var consent *providers.ConsentNeeded
-			switch {
-			case errors.As(err, &consent):
-				rc.needsAuthorization(o, consent, rec, ClassInsufficientScope)
-			case errors.Is(err, providers.ErrInsufficientScope):
-				// Challenges are untrusted: an upstream can put credentials in
-				// scope/error text. Only StepUp's reviewed scopes may reach consent;
-				// an unfulfillable challenge has no public challenge-derived data.
-				n := rc.failData(codeDenied, "The upstream refused the call: it needs access that this gateway can't ask for",
-					map[string]any{"reason": ClassInsufficientScope, "provider": o.Requires.Provider.Slug})
-				rec.Outcome, rec.ErrorClass = calls.OutcomeDenied, ClassInsufficientScope
-				rc.record(*rec, n)
-			default:
-				rc.internal(err)
-			}
+			rc.handleInsufficientScope(o, rec, ch.Scopes())
 			return nil, false, false
 		}
 		rc.upstreamFailed(*rec, err)
 		return nil, false, false
+	}
+}
+
+func (rc *request) renewMachineToken(o gateways.Offer, rec *calls.Call, t *upstream.Target, refused error) bool {
+	// The server refused the portal's machine token: nothing ran, so
+	// get another (one request however many calls were refused) and
+	// retry once; a second 401 is class auth.
+	next, rerr := rc.h.Registry.RenewMachineToken(rc.r.Context(), o.Server, t.BearerToken)
+	if rerr != nil {
+		rc.targetFailed(*rec, rerr)
+		return false
+	}
+	t.BearerToken = next
+	rc.scrub = append(rc.scrub, next)
+	if rc.capture != nil {
+		rc.capture.Secrets = append(rc.capture.Secrets, next)
+	}
+	if rc.noResend {
+		// A task creation or lifecycle exchange is sent exactly once. The
+		// fresh token serves the NEXT request; this one reports the refusal.
+		rc.upstreamFailed(*rec, refused)
+		return false
+	}
+	return true
+}
+
+func (rc *request) handleUpstreamUnauthorized(o gateways.Offer, rec *calls.Call, cred *providers.Credential, attempt int, refused error) (*providers.Credential, bool) {
+	// invalid_token, none, or (GitHub) invalid_request: the token
+	// wasn't accepted, and a 401 means nothing was executed.
+	ctx := rc.r.Context()
+	var next providers.Credential
+	var err error
+	if rc.principal.account != nil {
+		next, err = rc.h.Providers.ServiceUpstreamRejected(ctx, o.Requires, rc.serviceCallContext(o), *cred, attempt == 0 && cred.Refreshable)
+	} else {
+		next, err = rc.h.Providers.UpstreamRejected(ctx, o.Requires, rc.callContext(o), *cred, attempt == 0 && cred.Refreshable)
+	}
+	var serviceErr *providers.ServiceCredentialError
+	var consent *providers.ConsentNeeded
+	var down *providers.UnavailableError
+	switch {
+	case err == nil:
+		if rc.noResend {
+			// Refreshed for the next request; never sent twice here.
+			rc.upstreamFailed(*rec, refused)
+			return nil, false
+		}
+		return &next, true
+	case errors.As(err, &serviceErr):
+		rc.serviceConnectionDenied(o, serviceErr, rec)
+	case errors.Is(err, providers.ErrProviderNotAllowed):
+		rc.providerNotAllowed(o.Requires, rec)
+	case errors.As(err, &consent):
+		rc.needsAuthorization(o, consent, rec, ClassUpstreamUnauthorized)
+	case errors.As(err, &down):
+		rc.providerUnavailable(o, rec)
+	case errors.Is(err, providers.ErrProviderDisabled):
+		rc.providerDisabled(o.Requires, rec)
+	default:
+		rc.internal(err)
+	}
+	return nil, false
+}
+
+func (rc *request) handleInsufficientScope(o gateways.Offer, rec *calls.Call, scopes []string) {
+	var err error = providers.ErrInsufficientScope
+	if rc.principal.account == nil {
+		err = rc.h.Providers.StepUp(rc.r.Context(), o.Requires, rc.callContext(o), scopes)
+	}
+	var consent *providers.ConsentNeeded
+	switch {
+	case errors.As(err, &consent):
+		rc.needsAuthorization(o, consent, rec, ClassInsufficientScope)
+	case errors.Is(err, providers.ErrInsufficientScope):
+		// Challenges are untrusted: an upstream can put credentials in
+		// scope/error text. Only StepUp's reviewed scopes may reach consent;
+		// an unfulfillable challenge has no public challenge-derived data.
+		n := rc.failData(codeDenied, "The upstream refused the call: it needs access that this gateway can't ask for",
+			map[string]any{"reason": ClassInsufficientScope, "provider": o.Requires.Provider.Slug})
+		rec.Outcome, rec.ErrorClass = calls.OutcomeDenied, ClassInsufficientScope
+		rc.record(*rec, n)
+	default:
+		rc.internal(err)
 	}
 }
 

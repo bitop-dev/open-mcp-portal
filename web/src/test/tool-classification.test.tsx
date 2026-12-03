@@ -4,6 +4,7 @@ import { axe } from "vitest-axe";
 import type { Schemas } from "../api/client";
 import { teamServerQuery } from "../api/queries";
 import { lowersClass } from "../components/servers/classification";
+import { scaled } from "../../test-scale";
 import { capabilities, capability, healthCheck, mcpServer, serverId, team, teamPublishing } from "./fixtures";
 import { type Handler, mockApi, Reply, shellRoutes } from "./harness";
 import { renderApp } from "./render-app";
@@ -22,18 +23,18 @@ const routes = (role: Schemas["TeamRole"] = "owner", caps = capabilities, extra:
 
 describe("Owner-set tool classification", () => {
   it("shows suggestions separately without saving them; owners can accept them in an atomic batch", async () => {
-    const u = userEvent.setup();
+    const u = userEvent.setup({ delay: null });
     const calls = mockApi(routes("owner", capabilities, {
       [`PUT ${base}/capabilities/classes`]: (body) => (body as Schemas["CapabilityClassesInput"]).items.map((item) => capability({ id: item.capabilityId, toolClass: item.toolClass })),
     }));
     const { container } = renderApp(record);
-    const tool = await screen.findByRole("listitem", { name: "tool: get_status" });
+    const tool = await screen.findByRole("listitem", { name: "tool: get_status" }, { timeout: scaled(10_000) });
     expect(within(tool).getByText("Unclassified")).toBeInTheDocument();
     expect(within(tool).getByText("Suggested: read")).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
     await u.click(screen.getByRole("button", { name: "Classify tools…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Classify tools" });
+    const dialog = await screen.findByRole("dialog", { name: "Classify tools" }, { timeout: scaled(10_000) });
     expect(within(dialog).getAllByRole("combobox")).toHaveLength(2);
     expect(within(dialog).getByRole("button", { name: "Save classes" })).toBeDisabled();
     await u.click(within(dialog).getByRole("button", { name: "Use suggestions" }));

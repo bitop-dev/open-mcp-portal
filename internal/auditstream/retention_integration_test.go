@@ -305,6 +305,10 @@ func TestFirstSealSerializesWithAgePurge(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer purge.Rollback(ctx)
+	var purgePID int32
+	if err := purge.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&purgePID); err != nil {
+		t.Fatal(err)
+	}
 	var deleted int64
 	if err := purge.QueryRow(ctx, `SELECT public.omp_purge_audit_log(30,100)`).Scan(&deleted); err != nil || deleted != 1 {
 		t.Fatalf("%d %v", deleted, err)
@@ -314,10 +318,23 @@ func TestFirstSealSerializesWithAgePurge(t *testing.T) {
 		_, err := (Sealer{Pool: p}).Batch(ctx)
 		done <- err
 	}()
-	select {
-	case err := <-done:
-		t.Fatalf("first seal did not wait for the open purge: %v", err)
-	case <-time.After(700 * time.Millisecond):
+	blocked := false
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		select {
+		case err := <-done:
+			t.Fatalf("first seal did not wait for the open purge: %v", err)
+		default:
+		}
+		if err := p.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid)))`, purgePID).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !blocked {
+		t.Fatal("first seal was not observed waiting on the open purge")
 	}
 	if err := purge.Commit(ctx); err != nil {
 		t.Fatal(err)

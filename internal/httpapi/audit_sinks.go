@@ -88,6 +88,9 @@ func (a *api) auditStreamStatus(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (a *api) sinkBox() (*secrets.Box, error) {
+	if a.Secrets != nil {
+		return a.Secrets, nil
+	}
 	k, e := secrets.ParseKey(a.Config.EncryptionKey)
 	if e != nil {
 		return nil, e

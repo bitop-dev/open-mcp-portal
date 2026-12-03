@@ -3,14 +3,12 @@ package upstream
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"net/http/httptrace"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -329,153 +327,6 @@ func (e *exchange) guardFailure() *BeforeTransportError {
 
 // ErrResponseTooLarge: a response body passed MaxResponseBytes.
 var ErrResponseTooLarge = errors.New("upstream: response too large")
-
-// headerTransport adds the server's credential parts, records error statuses
-// and caps response bodies.
-type headerTransport struct {
-	next            http.RoundTripper
-	creds           []Credential
-	identity        string
-	identityValue   string
-	provider        string
-	providerToken   string
-	bearer          string
-	params          map[string]string
-	maxResponse     int64
-	ex              *exchange
-	beforeTransport func(context.Context, bool) error
-	noReplay        bool
-	forwarding      bool
-}
-
-func (t *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	orig := req
-	if len(t.creds) > 0 || t.identity != "" || t.providerToken != "" || t.bearer != "" || len(t.params) > 0 || t.beforeTransport != nil || t.noReplay || t.forwarding {
-		req = req.Clone(req.Context())
-	}
-	toolCall, dispatch, method := false, false, ""
-	guarded := len(t.params) > 0 || t.beforeTransport != nil || t.noReplay
-	if guarded || t.forwarding {
-		var err error
-		getBody := req.GetBody
-		method, err = outboundMethod(req)
-		toolCall = method == MethodToolsCall
-		// A task lifecycle request is a single-dispatch operation exactly like a
-		// tool call: it can change upstream state, so it is never replayable and
-		// it consumes the exchange's one attempt. Parameter headers stay tools/call
-		// only (toolCall).
-		dispatch = toolCall || isTaskMethod(method)
-		if !guarded {
-			req.GetBody = getBody
-		} // Inspection alone must not add net/http replay authority.
-		if err != nil {
-			// An uninspectable POST is not a non-tool request: never let it
-			// bypass the tool authorization or single-dispatch boundary.
-			if req.Body != nil {
-				_ = req.Body.Close()
-			}
-			return nil, t.ex.refuse(err)
-		}
-	}
-	if len(t.params) > 0 && toolCall {
-		for k, v := range t.params {
-			req.Header.Set(k, v)
-		}
-	}
-	applyCredentials(req, t.creds)
-	// An oauth server's own token for the person (the registry refuses a
-	// static Authorization header in oauth mode).
-	if t.bearer != "" {
-		req.Header.Set("Authorization", "Bearer "+t.bearer)
-	}
-	// The identity never replaces the server's own header: the caller picks
-	// a different header name when a credential part is Authorization.
-	if t.identity != "" && !t.occupied(t.identity) {
-		req.Header.Set(t.identity, t.identityValue)
-	}
-	// A static header can't use these names (the registry refuses them).
-	if t.providerToken != "" {
-		req.Header.Set("MCP-Gateway-Provider", t.provider)
-		req.Header.Set("MCP-Gateway-Provider-Token", t.providerToken)
-	}
-	if t.noReplay && dispatch {
-		// Do this after body inspection, which can install GetBody. A tool
-		// POST has a nonempty body: without GetBody net/http cannot replay it,
-		// even with idempotency headers. Preserve configured headers: they may
-		// be required credentials or the server's own duplicate-effect guard.
-		req.GetBody = nil
-	}
-	if t.beforeTransport != nil {
-		if err := t.beforeTransport(req.Context(), dispatch); err != nil {
-			if req.Body != nil {
-				_ = req.Body.Close()
-			}
-			return nil, t.ex.refuse(err)
-		}
-	}
-	if t.forwarding {
-		operation := method == MethodToolsCall || method == MethodPromptsGet || method == MethodResourcesRead || isTaskMethod(method)
-		wrote := func() {
-			if operation {
-				t.ex.mu.Lock()
-				t.ex.operationWritten = true
-				t.ex.mu.Unlock()
-			}
-		}
-		trace := &httptrace.ClientTrace{ConnectDone: func(_, _ string, err error) {
-			if err != nil {
-				t.ex.mu.Lock()
-				t.ex.dialFailed = true
-				t.ex.mu.Unlock()
-			}
-		}, TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
-			if err != nil {
-				t.ex.mu.Lock()
-				t.ex.handshakeFailed = true
-				t.ex.mu.Unlock()
-			}
-		}, WroteHeaders: wrote, WroteRequest: func(httptrace.WroteRequestInfo) { wrote() }}
-		req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
-	}
-	res, err := t.next.RoundTrip(req)
-	if err != nil {
-		return nil, err
-	}
-	// The response keeps the request as the caller made it: a query part
-	// exists only on the copy that went out, so nothing that prints
-	// res.Request.URL (the SDK's errors included) can show it.
-	res.Request = orig
-	t.ex.setStatus(res.StatusCode, res.Header)
-	if t.forwarding && (method == MethodToolsCall || method == MethodPromptsGet || method == MethodResourcesRead || isTaskMethod(method)) && strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.Header.Get("Content-Type"))), "text/event-stream") {
-		t.ex.mu.Lock()
-		t.ex.streaming = true
-		t.ex.mu.Unlock()
-	}
-	if res.StatusCode >= 400 && res.Body != nil {
-		// Keep the start of an error body to explain the failure, and hand
-		// the whole body on unchanged.
-		head := make([]byte, errorPeek)
-		n, _ := io.ReadFull(res.Body, head)
-		head = head[:n]
-		t.ex.setDetail(string(head))
-		res.Body = struct {
-			io.Reader
-			io.Closer
-		}{io.MultiReader(bytes.NewReader(head), res.Body), res.Body}
-	}
-	res.Body = &cappedBody{ReadCloser: res.Body, left: t.maxResponse}
-	return res, nil
-}
-
-// occupied reports whether a credential part sets the header.
-func (t *headerTransport) occupied(header string) bool {
-	for _, c := range t.creds {
-		if c.occupies(header) {
-			return true
-		}
-	}
-	return false
-}
 
 // isToolsCall reports whether a request posts a JSON-RPC tools/call (the
 // only request that carries parameter headers). The body is read and put
