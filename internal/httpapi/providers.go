@@ -10,6 +10,7 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
@@ -63,7 +64,12 @@ func decodeKeys[T any](w http.ResponseWriter, r *http.Request) (T, map[string]js
 	var in T
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, httpx.MaxBodyBytes))
 	if err != nil {
-		httpx.Error(w, http.StatusRequestEntityTooLarge, "body_too_large", "Request body is too large")
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			httpx.Error(w, http.StatusRequestEntityTooLarge, "body_too_large", "Request body is too large")
+		} else {
+			httpx.Error(w, http.StatusBadRequest, "invalid_json", "Request body could not be read")
+		}
 		return in, nil, false
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))

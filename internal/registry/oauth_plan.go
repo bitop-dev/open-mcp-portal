@@ -348,13 +348,21 @@ func (s *Service) register(ctx context.Context, plan *oauthPlan, serverName stri
 	})
 	if err != nil {
 		code := "error"
+		details := map[string]any{"code": code}
 		var re *oauthmeta.RegistrationError
 		if errors.As(err, &re) {
 			code = re.Code
+			details["code"] = code
+			if re.Status != 0 {
+				details["status"] = re.Status
+			}
+			if re.Description != "" {
+				details["description"] = re.Description
+			}
 		}
-		s.log.InfoContext(ctx, "upstream client registration failed", "endpoint", md.RegistrationEndpoint, "error", code)
+		s.log.InfoContext(ctx, "upstream client registration failed", "endpoint", md.RegistrationEndpoint, "error", code, "status", details["status"])
 		e := apperr.New(http.StatusBadGateway, "oauth_registration_failed", "The authorization server refused to register the portal's client ("+code+")")
-		e.Details = map[string]any{"code": code}
+		e.Details = details
 		return e
 	}
 	if !slices.Contains(tokenMethods, reg.TokenEndpointAuthMethod) {

@@ -250,6 +250,8 @@ func stringField(m map[string]json.RawMessage, k string) string {
 	return ""
 }
 
+const maxTokenExpiresInSecs int64 = 10 * 365 * 24 * 3600
+
 func intField(m map[string]json.RawMessage, k string) int64 {
 	raw, ok := m[k]
 	if !ok {
@@ -258,17 +260,35 @@ func intField(m map[string]json.RawMessage, k string) int64 {
 	var n json.Number
 	if json.Unmarshal(raw, &n) == nil {
 		if v, err := n.Int64(); err == nil {
-			return v
+			return clampExpiresIn(v)
 		}
 		if f, err := n.Float64(); err == nil {
-			return int64(f)
+			if f >= float64(maxTokenExpiresInSecs) {
+				return maxTokenExpiresInSecs
+			}
+			if f > 0 {
+				return int64(f)
+			}
+			return 0
 		}
 	}
 	if s := stringField(m, k); s != "" {
-		v, _ := strconv.ParseInt(s, 10, 64)
-		return v
+		v, err := strconv.ParseInt(s, 10, 64)
+		if err == nil {
+			return clampExpiresIn(v)
+		}
+		if errors.Is(err, strconv.ErrRange) && !strings.HasPrefix(strings.TrimSpace(s), "-") {
+			return maxTokenExpiresInSecs
+		}
 	}
 	return 0
+}
+
+func clampExpiresIn(v int64) int64 {
+	if v <= 0 {
+		return 0
+	}
+	return min(v, maxTokenExpiresInSecs)
 }
 
 // parseToken reads a token endpoint's answer in the provider's format.

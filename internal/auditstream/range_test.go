@@ -8,16 +8,16 @@ import (
 func TestRangeContinuity(t *testing.T) {
 	from, to := int64(11), int64(19)
 	e := Envelope{Record: Record{Seq: 20, Kind: "epoch_start"}, EpochSummary: &EpochSummary{GapFrom: &from, GapTo: &to, PredecessorSeq: 10}}
-	if !contiguous(10, e) {
+	if !Contiguous(10, e) {
 		t.Fatal("declared gap refused")
 	}
 	for _, prev := range []int64{9, 11} {
-		if contiguous(prev, e) {
+		if Contiguous(prev, e) {
 			t.Fatal("nonmatching gap accepted")
 		}
 	}
 	e.Kind = "entry"
-	if contiguous(10, e) {
+	if Contiguous(10, e) {
 		t.Fatal("entry declared gap")
 	}
 }

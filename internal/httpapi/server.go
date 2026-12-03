@@ -127,6 +127,9 @@ func opsRoutes(d Deps) []route {
 // apiRoutes is the full served surface, grouped by area.
 func apiRoutes(d Deps) []route {
 	a := &api{Deps: d, limiter: d.RateStore}
+	if a.Log == nil {
+		a.Log = slog.Default()
+	}
 	if a.limiter == nil {
 		a.limiter = ratelimit.New()
 	}

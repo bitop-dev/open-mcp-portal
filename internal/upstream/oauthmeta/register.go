@@ -36,15 +36,49 @@ type Registration struct {
 }
 
 // RegistrationError is a refused or failed registration: Code is an OAuth
-// error code or one of ours (never the server's own words).
+// error code or one of ours; Description is a bounded, sanitised copy of
+// RFC 7591 error_description when the server returned one.
 type RegistrationError struct {
-	Code   string
-	Status int
+	Code        string
+	Status      int
+	Description string
 }
 
 func (e *RegistrationError) Error() string { return "client registration failed: " + e.Code }
 
 var codeRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+
+const maxRegistrationDescription = 300
+
+func cleanDescription(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(min(len(s), maxRegistrationDescription))
+	lastSpace := false
+	n := 0
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			if r == '\t' || r == '\n' || r == '\r' {
+				if !lastSpace && n > 0 {
+					b.WriteByte(' ')
+					n++
+					lastSpace = true
+				}
+			}
+			continue
+		}
+		if n >= maxRegistrationDescription {
+			break
+		}
+		b.WriteRune(r)
+		n++
+		lastSpace = r == ' '
+	}
+	return strings.TrimSpace(b.String())
+}
 
 // Register registers a client at endpoint (guarded like discovery).
 func (f *Fetcher) Register(ctx context.Context, endpoint string, req RegistrationRequest) (Registration, error) {
@@ -61,10 +95,11 @@ func (f *Fetcher) Register(ctx context.Context, endpoint string, req Registratio
 		return Registration{}, &RegistrationError{Code: "unreachable"}
 	}
 	var m map[string]json.RawMessage
-	if json.Unmarshal(a.body, &m) != nil {
-		return Registration{}, &RegistrationError{Code: "invalid_response", Status: a.status}
-	}
+	parsed := json.Unmarshal(a.body, &m) == nil && m != nil
 	str := func(k string) string {
+		if !parsed {
+			return ""
+		}
 		var v string
 		_ = json.Unmarshal(m[k], &v)
 		return v
@@ -74,7 +109,10 @@ func (f *Fetcher) Register(ctx context.Context, endpoint string, req Registratio
 		if c := str("error"); codeRE.MatchString(c) {
 			code = strings.ToLower(c)
 		}
-		return Registration{}, &RegistrationError{Code: code, Status: a.status}
+		return Registration{}, &RegistrationError{Code: code, Status: a.status, Description: cleanDescription(str("error_description"))}
+	}
+	if !parsed {
+		return Registration{}, &RegistrationError{Code: "invalid_response", Status: a.status}
 	}
 	out := Registration{ClientID: str("client_id"), ClientSecret: str("client_secret"), TokenEndpointAuthMethod: str("token_endpoint_auth_method")}
 	if out.ClientID == "" || len(out.ClientID) > 500 || len(out.ClientSecret) > 2000 || strings.ContainsAny(out.ClientID+out.ClientSecret, "\r\n") {

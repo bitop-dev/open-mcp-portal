@@ -74,6 +74,7 @@ type Config struct {
 	AuditStreamEnabled         bool
 	AuditStreamAllowedNetworks []netpolicy.Entry
 	AuditMinRetentionDays      int
+	AuditMinRetentionDaysSet   bool
 
 	// RetentionInterval is how often the retention loop runs (one replica
 	// at a time); RetentionBatchSize is how many rows one transaction

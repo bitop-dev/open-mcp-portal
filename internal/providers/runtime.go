@@ -240,6 +240,12 @@ func (s *Service) UpstreamRejected(ctx context.Context, req *registry.Requiremen
 			outcome = errReconsent
 			return nil
 		}
+		if used.Narrowed || narrows(p, c, req.Scopes) {
+			// Fail closed: never return or overwrite with the stored broader
+			// token when retrying a narrowed credential (#116).
+			outcome = &UnavailableError{Provider: prov, Code: "refresh_failed"}
+			return nil
+		}
 		current, err := s.open(c.ID, "access", c.AccessTokenCipher)
 		if err == nil && mayRefresh && current != "" && current != used.AccessToken {
 			// Another request refreshed it meanwhile.

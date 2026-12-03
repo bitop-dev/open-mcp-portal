@@ -386,7 +386,12 @@ func writeSinkChange(r *http.Request, tx pgx.Tx, c sinkChange, s sinkRow) error 
 // with the class of error the delivery met, if any.
 func (a *api) sendSinkTest(w http.ResponseWriter, r *http.Request, box *secrets.Box, client *upstream.Client, c sinkChange) {
 	var uc, sc []byte
-	if sinkError(w, r, a.Pool.QueryRow(r.Context(), `SELECT url_cipher,secret_cipher FROM omp_audit_ext.sinks WHERE id=$1 AND revision=$2`, c.id, c.rev).Scan(&uc, &sc)) {
+	var rev int64
+	if sinkError(w, r, a.Pool.QueryRow(r.Context(), `SELECT revision,url_cipher,secret_cipher FROM omp_audit_ext.sinks WHERE id=$1`, c.id).Scan(&rev, &uc, &sc)) {
+		return
+	}
+	if rev != c.rev {
+		httpx.Error(w, 409, "sink_conflict", "Sink transition refused; refresh the revision and cursor")
 		return
 	}
 	raw, e := box.Open(uc, auditstream.SinkAAD(c.id, "url"))
@@ -399,6 +404,10 @@ func (a *api) sendSinkTest(w http.ResponseWriter, r *http.Request, box *secrets.
 		return
 	}
 	defer clear(secret)
+	if e = notify.CheckWebhookURL(r.Context(), client, string(raw), 2048, false); e != nil {
+		httpx.JSON(w, 200, map[string]any{"error_class": "policy_denied"})
+		return
+	}
 	body := []byte("{\"event\":\"audit.test\"}\n")
 	req, e := http.NewRequestWithContext(r.Context(), "POST", string(raw), bytes.NewReader(body))
 	if sinkError(w, r, e) {

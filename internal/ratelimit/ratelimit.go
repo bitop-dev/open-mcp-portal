@@ -124,9 +124,10 @@ const maxTracked = 10_000
 // Limiter is an in-memory Store with windows aligned to the clock's
 // minutes. The zero value is not usable: use New.
 type Limiter struct {
-	mu      sync.Mutex
-	windows map[string]*window
-	now     func() time.Time
+	mu        sync.Mutex
+	windows   map[string]*window
+	lastSweep time.Time
+	now       func() time.Time
 }
 
 type window struct {
@@ -153,9 +154,20 @@ func (l *Limiter) Hit(_ context.Context, buckets []string) ([]int64, time.Durati
 		w, ok := l.windows[key]
 		if !ok || !w.start.Equal(start) {
 			if !ok && len(l.windows) >= maxTracked {
-				for k, old := range l.windows {
-					if old.start.Before(start) {
+				if !l.lastSweep.Equal(start) {
+					for k, old := range l.windows {
+						if old.start.Before(start) {
+							delete(l.windows, k)
+						}
+					}
+					l.lastSweep = start
+				}
+				if len(l.windows) >= maxTracked {
+					// All tracked keys belong to the current window; evict one
+					// in O(1) so memory stays bounded without rescanning.
+					for k := range l.windows {
 						delete(l.windows, k)
+						break
 					}
 				}
 			}

@@ -268,13 +268,22 @@ func (s *Service) send(ctx context.Context, sum *RunSummary) error {
 func (s *Service) deliver(ctx context.Context, row dbgen.NotificationOutbox) string {
 	ev, err := s.q.GetNotificationEvent(ctx, row.EventID)
 	if err != nil {
-		return s.record(ctx, row, ev, result{Class: ClassInternal, Permanent: true})
+		if ctx.Err() != nil {
+			return StatePending
+		}
+		if errors.Is(store.NotFound(err), store.ErrNotFound) {
+			return s.record(ctx, row, ev, result{Class: ClassInternal, Permanent: true})
+		}
+		return s.record(ctx, row, ev, result{Class: ClassInternal})
 	}
 	if s.now().Sub(row.CreatedAt) > ExpireAfter {
 		return s.record(ctx, row, ev, result{Class: ClassExpired, Permanent: true})
 	}
 	team, _, err := teamOf(ctx, s.q, ev)
 	if err != nil {
+		if ctx.Err() != nil {
+			return StatePending
+		}
 		return s.record(ctx, row, ev, result{Class: ClassInternal})
 	}
 	msg := compose(ev, team)
@@ -287,6 +296,9 @@ func (s *Service) deliver(ctx context.Context, row dbgen.NotificationOutbox) str
 	default:
 		res = result{Class: ClassInternal, Permanent: true}
 	}
+	if ctx.Err() != nil && !res.OK {
+		return StatePending
+	}
 	return s.record(ctx, row, ev, res)
 }
 
@@ -296,9 +308,11 @@ var skipped = result{Class: "skipped"}
 // record stores an attempt's outcome: sent, failed (permanent, or after the
 // last attempt), skipped, or pending again after the backoff.
 func (s *Service) record(ctx context.Context, row dbgen.NotificationOutbox, ev dbgen.NotificationEvent, res result) string {
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	if res.Class == "skipped" {
 		p := dbgen.RecordNotificationOutboxResultParams{ID: row.ID, State: StateSkipped, Attempts: row.Attempts}
-		if err := s.q.RecordNotificationOutboxResult(context.WithoutCancel(ctx), p); err != nil {
+		if err := s.q.RecordNotificationOutboxResult(bg, p); err != nil {
 			s.log.WarnContext(ctx, "notifications: recording a skipped delivery failed", "err", err)
 		}
 		s.observe(row.Channel, ev.Event, "skipped")
@@ -327,7 +341,6 @@ func (s *Service) record(ctx context.Context, row dbgen.NotificationOutbox, ev d
 		p.NextAttemptAt = &next
 		outcome = "retry"
 	}
-	bg := context.WithoutCancel(ctx)
 	if err := s.q.RecordNotificationOutboxResult(bg, p); err != nil {
 		s.log.WarnContext(ctx, "notifications: recording a delivery failed", "err", err)
 	}

@@ -15,7 +15,9 @@ with both old and new signatures for 24 hours. POST `/{id}/test` sends a signed 
 reports a fixed `error_class` (empty on success), and never moves the cursor. Configure/test before enabling the
 rollout gate described in [deployment](deploy.md).
 
-Required sinks cap retention even when disabled. Receiver outages can therefore grow database usage without bound;
+Required sinks cap retention even when disabled. Creating any webhook sink or pull consumer before the audit sealer
+is enabled (`AUDIT_STREAM_ENABLED=true`) also activates the retention interlock and pauses age-based audit purging
+until sealing runs and required receivers advance. Receiver outages can therefore grow database usage without bound;
 monitor lag, storage, silence and failures. Unrequiring or deleting a sink releases that hold and is audited. Optional
 sinks may expire when retention passes their cursor. Resume an expired sink with POST `/{id}/resume`, `If-Match` and
 `{"cursor_seq":<observed cursor>}`. The resulting signed gap has fixed endpoints and must be acknowledged before data

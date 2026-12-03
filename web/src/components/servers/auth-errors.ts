@@ -45,11 +45,24 @@ export function describeAuthError(err: unknown): Described | undefined {
   switch (err.code) {
     case "oauth_discovery_failed":
       return { title: "The server's sign-in couldn't be discovered", message: `Nothing was saved.${problemsOf(err.details)} Press Detect sign-in to see what the server answers.` };
-    case "oauth_registration_failed":
+    case "oauth_registration_failed": {
+      const code = typeof err.details?.code === "string" ? err.details.code : "";
+      const status = typeof err.details?.status === "number" ? err.details.status : 0;
+      const desc = typeof err.details?.description === "string" ? err.details.description : "";
+      const unsupported = code === "registration_not_supported" || status === 403 || status === 405;
+      const detail = [code && code !== "http_error" ? code : status ? `HTTP ${status}` : "", desc].filter(Boolean).join(": ");
+      const tail = detail ? ` (${detail})` : "";
+      if (unsupported) {
+        return {
+          title: "This authorization server does not accept automatic registration",
+          message: `Nothing was saved.${tail} Create an OAuth app at the authorization server and choose Enter a client ID and secret instead.`,
+        };
+      }
       return {
         title: "The authorization server refused to register the portal",
-        message: "Nothing was saved. Try again, or create an OAuth app at the authorization server and enter its client ID and secret instead.",
+        message: `Nothing was saved.${tail} Try again, or create an OAuth app at the authorization server and enter its client ID and secret instead.`,
       };
+    }
     case "auth_value_required":
       return {
         title: "Enter the credential values again",

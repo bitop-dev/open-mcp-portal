@@ -57,12 +57,14 @@ func CheckRange(ctx context.Context, tx pgx.Tx, after int64, limit int) (int64, 
 	return expired + 1, nil
 }
 
-func Read(ctx context.Context, tx pgx.Tx, seq int64, full bool) (Envelope, error) {
+const readEnvelopeSelect = `SELECT s.stream_id,c.seq,c.kind,c.flags,c.row_uid,c.legacy_id,coalesce(c.audit_id,0),c.epoch,c.occurred_at,encode(c.summary_hash,'hex'),encode(c.entry_hash,'hex'),encode(c.chain_hash,'hex'),c.epoch_summary,c.checkpoint_statement,c.checkpoint_signatures,to_jsonb(a),a.before_state::text,a.after_state::text,a.metadata::text,coalesce(octet_length(` + FullRowJSONSQL + `),0) FROM omp_audit.chain c CROSS JOIN omp_audit.state s ` + joinAudit
+
+func scanEnvelope(scan func(dest ...any) error, full bool) (Envelope, error) {
 	var e Envelope
 	var raw, epochRaw, statement, signatures []byte
 	var before, after, meta *string
 	var timestamp time.Time
-	err := tx.QueryRow(ctx, `SELECT s.stream_id,c.seq,c.kind,c.flags,c.row_uid,c.legacy_id,coalesce(c.audit_id,0),c.epoch,c.occurred_at,encode(c.summary_hash,'hex'),encode(c.entry_hash,'hex'),encode(c.chain_hash,'hex'),c.epoch_summary,c.checkpoint_statement,c.checkpoint_signatures,to_jsonb(a),a.before_state::text,a.after_state::text,a.metadata::text,coalesce(octet_length(`+FullRowJSONSQL+`),0) FROM omp_audit.chain c CROSS JOIN omp_audit.state s `+joinAudit+` WHERE c.seq=$1`, seq).Scan(&e.Stream, &e.Seq, &e.Kind, &e.Flags, &e.RowUID, &e.LegacyID, &e.AuditID, &e.Epoch, &timestamp, &e.Record.Summary, &e.Entry, &e.Chain, &epochRaw, &statement, &signatures, &raw, &before, &after, &meta, &e.FullLength)
+	err := scan(&e.Stream, &e.Seq, &e.Kind, &e.Flags, &e.RowUID, &e.LegacyID, &e.AuditID, &e.Epoch, &timestamp, &e.Record.Summary, &e.Entry, &e.Chain, &epochRaw, &statement, &signatures, &raw, &before, &after, &meta, &e.FullLength)
 	if err != nil {
 		return e, err
 	}
@@ -109,6 +111,32 @@ func Read(ctx context.Context, tx pgx.Tx, seq int64, full bool) (Envelope, error
 		e.Full = &row
 	}
 	return e, nil
+}
+
+func Read(ctx context.Context, tx pgx.Tx, seq int64, full bool) (Envelope, error) {
+	return scanEnvelope(tx.QueryRow(ctx, readEnvelopeSelect+` WHERE c.seq=$1`, seq).Scan, full)
+}
+
+// ReadBatch fetches envelopes with c.seq > after (and c.seq <= last when last > 0),
+// ordered by seq, in a single query.
+func ReadBatch(ctx context.Context, tx pgx.Tx, after int64, limit int, last int64, full bool) ([]Envelope, error) {
+	rows, err := tx.Query(ctx, readEnvelopeSelect+` WHERE c.seq>$1 AND ($3::bigint=0 OR c.seq<=$3) ORDER BY c.seq LIMIT $2`, after, limit, last)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]Envelope, 0, min(limit, 64))
+	for rows.Next() {
+		env, err := scanEnvelope(rows.Scan, full)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, env)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // VerifyEntry also checks caller-supplied entry digests against the retained row.

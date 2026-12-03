@@ -2,6 +2,7 @@ package registry
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"time"
 
@@ -370,16 +371,30 @@ func (s *Service) RunScanBackfill(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var firstErr error
 	for _, id := range ids {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		sv, e := anyServer(ctx, s.q, id, false)
+		if errors.Is(store.NotFound(e), store.ErrNotFound) {
+			continue
+		}
 		if e != nil {
-			return e
+			s.scanFailed(ctx, "read")
+			if firstErr == nil {
+				firstErr = e
+			}
+			continue
 		}
 		if e = s.rescanDefinitions(ctx, sv, true); e != nil {
-			return e
+			if firstErr == nil {
+				firstErr = e
+			}
+			continue
 		}
 	}
-	return nil
+	return firstErr
 }
 func (s *Service) ScanBackfillLoop(ctx context.Context) {
 	run := func() {

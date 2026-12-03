@@ -29,7 +29,7 @@ export async function prepare() {
   const core = JSON.parse(await readFile(corePackage, "utf8"));
   const coreRequire = createRequire(corePackage);
   const matcherPackage = JSON.parse(await readFile(coreRequire.resolve("minimatch/package.json"), "utf8"));
-  assert.equal(matcherPackage.version, "11.0.1", "Use the reviewed patched minimatch version");
+  assert.equal(matcherPackage.version, "11.0.10", "Use the reviewed patched minimatch version");
   const utils = resolve(dirname(corePackage), "lib/utils.js");
   const original = await readFile(utils, "utf8");
   const patched = compatibleSource(original, core.version);

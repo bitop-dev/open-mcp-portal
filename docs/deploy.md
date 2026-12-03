@@ -974,12 +974,18 @@ the sweep pending until the cluster watermark passes F, so an older-xid writer
 blocked by the SHARE lock is recovered after commit. Keep the sealer running to
 complete this post-rebase sweep; inspect `sweep_pending` and `sweep_at` in status.
 
-### Audit pull collectors (experimental slice 1c)
+### Audit pull collectors and retention interlock
 
-Keep `AUDIT_STREAM_ENABLED=false` until all slice-1 acceptance checks have passed.
-Migration 62 installs the retention interlock even when the sealer is disabled:
-new unsealed audit rows accumulate rather than being deleted. Monitor disk usage.
-Set `AUDIT_MIN_RETENTION_DAYS` on the **migrate** process (default 30, range 30–3650).
+Until the audit stream has sealed at least one row **or** an audit consumer or webhook sink is registered,
+`omp_purge_audit_log` purges rows by age (subject to the floor and longest call-metadata period).
+Once anything has been sealed, or as soon as any pull consumer or webhook sink is created (even before
+`AUDIT_STREAM_ENABLED=true` is turned on), the retention interlock holds audit purging behind the unsealed
+prefix so no unsealed rows are discarded before receivers can observe them. Monitor disk usage and enable
+the sealer before registering receivers if you do not intend to hold unsealed history.
+
+Set `AUDIT_MIN_RETENTION_DAYS` on the **migrate** process (range 30–3650; fresh installs default to 30).
+When `AUDIT_MIN_RETENTION_DAYS` is unset on subsequent `migrate` runs, the existing database floor is
+preserved rather than reset to 30; set it explicitly to raise or lower the floor.
 Only that process's migration credentials can write the protected floor. Audit
 retention is at least this floor and the maximum call-metadata period across the
 platform and all existing teams, including archived teams.

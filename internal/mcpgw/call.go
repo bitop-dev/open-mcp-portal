@@ -201,6 +201,9 @@ func (rc *request) forward(kind string, o gateways.Offer, args json.RawMessage, 
 			}
 		}()
 		fwd.ProgressToken, fwd.OnProgress = progress, func(p upstream.Progress) {
+			if st == nil {
+				return
+			}
 			p.Message = rc.scrubText(p.Message)
 			st.progress(p)
 		}

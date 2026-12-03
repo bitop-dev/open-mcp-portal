@@ -56,34 +56,15 @@ func readRange(ctx context.Context, tx pgx.Tx, after int64, limit int, full bool
 	if err = tx.QueryRow(ctx, `SELECT last_seq FROM omp_audit.state WHERE singleton`).Scan(&tip); err != nil {
 		return result, err
 	}
-	rows, err := tx.Query(ctx, `SELECT seq FROM omp_audit.chain WHERE seq>$1 AND ($3::bigint=0 OR seq<=$3) ORDER BY seq LIMIT $2`, after, limit, last)
-	if err != nil {
-		return result, err
-	}
-	var seqs []int64
-	for rows.Next() {
-		var n int64
-		if err = rows.Scan(&n); err != nil {
-			break
-		}
-		seqs = append(seqs, n)
-	}
-	rows.Close()
-	if err == nil {
-		err = rows.Err()
-	}
+	envs, err := ReadBatch(ctx, tx, after, limit, last, full)
 	if err != nil {
 		return result, err
 	}
 	previous := after
 	size := 0
 	truncated := false
-	for _, seq := range seqs {
-		env, e := Read(ctx, tx, seq, full)
-		if e != nil {
-			return Range{}, e
-		}
-		if !contiguous(previous, env) {
+	for _, env := range envs {
+		if !Contiguous(previous, env) {
 			return Range{}, rangeIntegrity()
 		}
 		env, line, e := EnvelopeLine(env, full)
@@ -97,19 +78,22 @@ func readRange(ctx context.Context, tx pgx.Tx, after int64, limit int, full bool
 		size += len(line)
 		result.Envelopes = append(result.Envelopes, env)
 		result.Lines = append(result.Lines, line)
-		previous = seq
+		previous = env.Seq
 		if last == 0 && target > 0 && (env.Oversized || size >= target) {
 			truncated = true
 			break
 		}
 	}
 	// Detect a missing tail as well as interior holes, including an exact retry.
-	if (last != 0 && previous != last) || (last == 0 && !truncated && len(seqs) < limit && previous < tip) {
+	if (last != 0 && previous != last) || (last == 0 && !truncated && len(envs) < limit && previous < tip) {
 		return Range{}, rangeIntegrity()
 	}
 	return result, nil
 }
-func contiguous(previous int64, e Envelope) bool {
+
+// Contiguous reports whether e follows previous in the chain, either directly
+// (e.Seq == previous+1) or as an epoch_start closing a declared rebase gap.
+func Contiguous(previous int64, e Envelope) bool {
 	if e.Seq == previous+1 {
 		return true
 	}
