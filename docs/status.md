@@ -1,25 +1,25 @@
 # Status and handoff
 
-Last updated: 2026-11-21. Open MCP Portal **[v0.15.3](releases/v0.15.3.md) is published and verified**. It updates Go to 1.26.11, adds `DATABASE_MAX_CONNS`, fixes provider credential errors and retention query performance, and sends held audit envelopes once. Migrations `00066` and `00067` are expand-only. The tag points to source `e859260`; the verified image is `ghcr.io/bitop-dev/open-mcp-portal@sha256:bae00dfda49eec8ed3dc0625b8276f677259d763da9f2904fd1ab8fab3212afa`. Images through [v0.15.2](releases/v0.15.2.md) remain at `ghcr.io/ncecere/open-mcp-portal`. **v0.15.0 was tagged but never published** after its image scan failed. v1.0.0 remains the owner's decision. A fresh agent should read [agent-handoff.md](agent-handoff.md).
-(release notes: [releases/v0.10.0.md](releases/v0.10.0.md), [v0.9.0](releases/v0.9.0.md), [v0.8.0](releases/v0.8.0.md); earlier: [v0.7.0](releases/v0.7.0.md), [v0.6.0](releases/v0.6.0.md), [v0.5.1](releases/v0.5.1.md), [v0.5.0](releases/v0.5.0.md), [v0.4.0](releases/v0.4.0.md), [v0.3.3](releases/v0.3.3.md), [v0.3.2](releases/v0.3.2.md), [v0.3.1](releases/v0.3.1.md), [v0.3.0](releases/v0.3.0.md), [v0.2.2](releases/v0.2.2.md), [v0.2.1](releases/v0.2.1.md), [v0.2.0](releases/v0.2.0.md), the first release [v0.1.0](releases/v0.1.0.md)).
+Last updated: 2026-12-03. Open MCP Portal **[v0.16.0](releases/v0.16.0.md) is published and verified**. It ships a four-wave hard-pass bug-fix and optimization sweep (PRs #141–#144, release PR #145): audit-stream/retention & credential fixes, gateway query-budget reduction, non-blocking provider refresh leases (#107), opt-in `UPSTREAM_CONNECTION_POOLING` (#105, Decision 95), SQL/loop optimizations, OpenAPI `audit.sink_*` events (#121), web UI fixes & 28-component pruning, zero Go complexity allowlist, test hardening (#118), and doc/CI cleanup (#122). Migrations `00068` and `00069` are expand-only. The annotated tag points to source `5d01245`; the verified image is `ghcr.io/bitop-dev/open-mcp-portal@sha256:82533d3c47d5ecfbdcb5eba7f3a4f4b7475e38e213f628cecbbcac8afa9c16bc`. Images through [v0.15.2](releases/v0.15.2.md) remain at `ghcr.io/ncecere/open-mcp-portal`. **v0.15.0 was tagged but never published** after its image scan failed. v1.0.0 remains the owner's decision. A fresh agent should read [agent-handoff.md](agent-handoff.md).
+(release notes: [v0.15.3](releases/v0.15.3.md), [releases/v0.10.0.md](releases/v0.10.0.md), [v0.9.0](releases/v0.9.0.md), [v0.8.0](releases/v0.8.0.md); earlier: [v0.7.0](releases/v0.7.0.md), [v0.6.0](releases/v0.6.0.md), [v0.5.1](releases/v0.5.1.md), [v0.5.0](releases/v0.5.0.md), [v0.4.0](releases/v0.4.0.md), [v0.3.3](releases/v0.3.3.md), [v0.3.2](releases/v0.3.2.md), [v0.3.1](releases/v0.3.1.md), [v0.3.0](releases/v0.3.0.md), [v0.2.2](releases/v0.2.2.md), [v0.2.1](releases/v0.2.1.md), [v0.2.0](releases/v0.2.0.md), the first release [v0.1.0](releases/v0.1.0.md)).
 
-## Current batch: v0.15.3 maintenance released (2026-11-21)
+## Current batch: v0.16.0 hard-pass cleanup & optimization released (2026-12-03)
 
-PRs #114 and #115 shipped the maintenance changes. #106 (call-log purges) and #93 (held audit envelopes) are closed. #107 remains open for redesigning the provider refresh lifetime. Release PR #123 moved publication to the `bitop-dev` container namespace. See the [release evidence](releases/v0.15.3.md#evidence) for validation and publication.
+PRs #141 (Wave 1), #142 (Wave 2), #143 (Wave 3), and #144 (Wave 4) shipped and closed #105, #107, #116, #117, #118, #119, #120, #121, #122, and #132–#140. Release PR #145 prepared `v0.16.0`; see the [release evidence](releases/v0.16.0.md#evidence) for candidate gates, Trivy scan, and publication verification.
 
-Follow-ups:
+Remaining follow-ups:
 
-- #119: surface the authorization server's registration error.
-- #105: decide whether to reuse upstream connections between MCP calls.
-- #116–#118: narrowed-token retry correctness, retention query plans, and load-sensitive tests.
-- #120–#122: audit retention, missing sink notification events, and audit stream operator docs.
 - #94: manual accessibility and screen-reader review of audit stream dialogs.
 - #72: allocation bound, call-path equivalence, and a hosted scanner corpus run.
 - #38 slices 3 (syslog TLS and OTLP) and 4 (bulk exports).
 - #42 Helm when a pilot needs it.
 - Real-world evidence #13–#20 (owner).
 
-Decisions 95+ and migrations 68+ are unallocated. The main thread allocates them.
+Decisions 96+ and migrations 70+ are unallocated. The main thread allocates them.
+
+### Prior batch: v0.15.3 maintenance released (2026-11-21)
+
+PRs #114 and #115 shipped the maintenance changes. #106 (call-log purges) and #93 (held audit envelopes) are closed. Release PR #123 moved publication to the `bitop-dev` container namespace. See the [release evidence](releases/v0.15.3.md#evidence) for validation and publication.
 
 v0.15.1 (2026-11-06) completed the batch before it: the cleanup batch (#83/#85 closed, #72/#73 evidence) and #38 slice 2 (signed checkpoints, webhook sinks, Admin › Audit stream). #96 (the flaky quota-window test) was fixed afterwards.
 
