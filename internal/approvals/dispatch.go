@@ -116,34 +116,31 @@ func (s *Service) capturePreview(ctx context.Context, canonical []byte, known []
 	return p.Content, truncated || p.Truncated, redacted || p.Redactions > 0, nil
 }
 func (s *Service) Begin(ctx context.Context, in BeginInput) (Plan, error) {
-	plan := Plan{Binding: in.Binding, CredentialExpiresAt: in.CredentialExpiresAt}
-	// A preliminary non-locking policy read allows all expensive/local preview
-	// work before the fence, without changing legacy ungoverned arguments. The
-	// authoritative match and the originally captured epoch are checked below.
-	preliminary, err := s.selectedRule(ctx, dbgen.New(s.pool), in.Binding)
+	// Check epoch, requester liveness, and whether any rule matches in one
+	// read-only snapshot first. Most tools are ungoverned and return here
+	// without an extra preliminary rule query (#136).
+	plan, preliminary, err := s.tryUnrestricted(ctx, in)
 	if err != nil {
-		return Plan{}, safeError(err)
+		return Plan{}, err
 	}
 	if preliminary == nil {
-		return s.beginUnrestricted(ctx, in)
+		return plan, nil
 	}
 	var canonical, cipher []byte
 	var truncated, redacted bool
 	id := uuid.New()
-	if preliminary != nil {
-		canonical, err = CanonicalArguments(in.Arguments)
-		if err != nil {
-			return Plan{}, err
-		}
-		var preview string
-		preview, truncated, redacted, err = s.capturePreview(ctx, canonical, in.Secrets)
-		if err != nil {
-			return Plan{}, err
-		}
-		cipher, err = s.box.Seal([]byte(preview), PreviewAAD(id))
-		if err != nil {
-			return Plan{}, ErrUnavailable
-		}
+	canonical, err = CanonicalArguments(in.Arguments)
+	if err != nil {
+		return Plan{}, err
+	}
+	var preview string
+	preview, truncated, redacted, err = s.capturePreview(ctx, canonical, in.Secrets)
+	if err != nil {
+		return Plan{}, err
+	}
+	cipher, err = s.box.Seal([]byte(preview), PreviewAAD(id))
+	if err != nil {
+		return Plan{}, ErrUnavailable
 	}
 	err = s.transaction(ctx, nil, false, func(q *dbgen.Queries, epoch int64) error {
 		if epoch != in.Binding.Epoch {

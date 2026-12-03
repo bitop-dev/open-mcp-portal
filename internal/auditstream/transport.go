@@ -23,6 +23,9 @@ func SinkHTTPClient(client *upstream.Client) *http.Client {
 
 // Send discards bounded response data and returns only a fixed, secret-free class.
 func Send(client *http.Client, req *http.Request) string {
+	if tr, ok := client.Transport.(*http.Transport); ok && tr.DisableKeepAlives {
+		defer tr.CloseIdleConnections()
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return transportClass(err)

@@ -65,9 +65,12 @@ type request struct {
 	// (tasks_ops.go), whose refusals never distinguish one cause from another;
 	// noResend forbids the automatic renew-and-resend of an upstream 401, because
 	// a task creation or lifecycle exchange is sent exactly once.
-	creating *taskInit
-	taskOp   bool
-	noResend bool
+	creating     *taskInit
+	taskOp       bool
+	noResend     bool
+	toolChecked  bool
+	clientOnce   bool
+	clientCached string
 }
 
 // observe records the request's metrics.
@@ -243,6 +246,10 @@ func (rc *request) internal(err error) {
 // clientName is clientInfo.name when this request carries it (initialize,
 // or the _meta of 2026-07-28 requests).
 func (rc *request) clientName() string {
+	if rc.clientOnce {
+		return rc.clientCached
+	}
+	rc.clientOnce = true
 	var p struct {
 		ClientInfo *struct {
 			Name string `json:"name"`
@@ -253,13 +260,15 @@ func (rc *request) clientName() string {
 		return ""
 	}
 	if p.ClientInfo != nil {
-		return p.ClientInfo.Name
+		rc.clientCached = p.ClientInfo.Name
+		return rc.clientCached
 	}
 	var info struct {
 		Name string `json:"name"`
 	}
 	if raw, ok := p.Meta[metaClientInfo]; ok && json.Unmarshal(raw, &info) == nil {
-		return info.Name
+		rc.clientCached = info.Name
+		return rc.clientCached
 	}
 	return ""
 }
@@ -331,6 +340,10 @@ func (rc *request) record(c calls.Call, responseBytes int64) {
 
 func (rc *request) reply(result any) int64 {
 	return writeRPC(rc.w, http.StatusOK, rc.msg.ID, rc.shape(result), nil)
+}
+
+func (rc *request) replyRaw(result json.RawMessage) int64 {
+	return writeRPC(rc.w, http.StatusOK, rc.msg.ID, result, nil)
 }
 
 func (rc *request) fail(code int64, msg string) int64 {

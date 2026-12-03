@@ -78,6 +78,21 @@ func (s *Service) CheckUngoverned(ctx context.Context, binding Binding, expires 
 }
 
 func (s *Service) beginUnrestricted(ctx context.Context, in BeginInput) (Plan, error) {
+	plan, matched, err := s.tryUnrestricted(ctx, in)
+	if err != nil {
+		return Plan{}, err
+	}
+	if matched != nil {
+		return Plan{}, ErrContextChanged
+	}
+	return plan, nil
+}
+
+// tryUnrestricted checks epoch, requester liveness and rule matching in one
+// read-only REPEATABLE READ snapshot. When no rule matches, matched is nil and
+// Begin finishes without a separate preliminary query or write transaction (#136).
+func (s *Service) tryUnrestricted(ctx context.Context, in BeginInput) (Plan, *Rule, error) {
+	var matched *Rule
 	err := s.readContext(ctx, in.Binding.Epoch, in.CredentialExpiresAt, func(ctx context.Context, q *dbgen.Queries) error {
 		live, err := s.requesterLive(ctx, q, in.Binding)
 		if err != nil {
@@ -90,13 +105,11 @@ func (s *Service) beginUnrestricted(ctx context.Context, in BeginInput) (Plan, e
 		if err != nil {
 			return err
 		}
-		if rule != nil {
-			return ErrContextChanged
-		}
+		matched = rule
 		return nil
 	})
 	if err != nil {
-		return Plan{}, err
+		return Plan{}, nil, err
 	}
-	return Plan{Binding: in.Binding, CredentialExpiresAt: in.CredentialExpiresAt}, nil
+	return Plan{Binding: in.Binding, CredentialExpiresAt: in.CredentialExpiresAt}, matched, nil
 }

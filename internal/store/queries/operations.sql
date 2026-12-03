@@ -101,7 +101,7 @@ RETURNING *;
 -- date, drops the floor: the per-row cutoff alone then decides, as before.
 WITH floor AS (
     SELECT CASE WHEN bool_and(o IS NULL OR o ~ '^-?[0-9]{1,6}$') IS NOT FALSE AND @platform_days::int BETWEEN -999999 AND 999999
-        THEN now() - make_interval(days => LEAST(@platform_days::int, min(CASE WHEN o ~ '^-?[0-9]{1,6}$' THEN o::int END)))
+        THEN ((now() AT TIME ZONE 'UTC') - make_interval(days => LEAST(@platform_days::int, min(CASE WHEN o ~ '^-?[0-9]{1,6}$' THEN o::int END)))) AT TIME ZONE 'UTC'
         ELSE 'infinity'::timestamptz END AS cutoff
     FROM (SELECT t.retention_overrides ->> 'captured_payloads' AS o FROM teams t) overrides
 ), doomed AS (
@@ -110,10 +110,10 @@ WITH floor AS (
     LEFT JOIN teams gt ON gt.id = p.gateway_team_id
     LEFT JOIN teams st ON st.id = p.server_team_id
     WHERE p.occurred_at < (SELECT cutoff FROM floor)
-      AND p.occurred_at < now() - make_interval(days => COALESCE(LEAST(
+      AND p.occurred_at < ((now() AT TIME ZONE 'UTC') - make_interval(days => COALESCE(LEAST(
         CASE WHEN gt.id IS NOT NULL THEN COALESCE((gt.retention_overrides ->> 'captured_payloads')::int, @platform_days::int) END,
         CASE WHEN st.id IS NOT NULL THEN COALESCE((st.retention_overrides ->> 'captured_payloads')::int, @platform_days::int) END),
-        @platform_days::int))
+        @platform_days::int))) AT TIME ZONE 'UTC'
     ORDER BY p.occurred_at, p.call_id
     LIMIT @batch_size
     FOR UPDATE OF p SKIP LOCKED
@@ -129,7 +129,7 @@ SELECT public.omp_purge_audit_log(@days::int, @batch_size::int)::bigint AS delet
 
 -- name: PurgeUsageRollups :execrows
 WITH doomed AS (
-    SELECT id FROM usage_hourly WHERE hour < now() - make_interval(days => @days::int) ORDER BY id LIMIT @batch_size
+    SELECT id FROM usage_hourly WHERE hour < now() - make_interval(days => @days::int) ORDER BY hour, id LIMIT @batch_size FOR UPDATE SKIP LOCKED
 )
 DELETE FROM usage_hourly WHERE id IN (SELECT id FROM doomed);
 

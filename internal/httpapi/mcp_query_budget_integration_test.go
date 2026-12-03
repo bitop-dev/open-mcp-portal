@@ -16,9 +16,9 @@ import (
 // and server, a static (no-auth) upstream, no approval rule, no capture.
 var mcpQueryBudgets = map[string]int{
 	"team/tools/list":     7,
-	"team/tools/call":     33,
+	"team/tools/call":     23,
 	"platform/tools/list": 6,
-	"platform/tools/call": 31,
+	"platform/tools/call": 23,
 }
 
 func TestMCPQueryBudget(t *testing.T) {

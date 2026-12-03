@@ -14,7 +14,7 @@ import (
 
 const advanceServiceConnection = `-- name: AdvanceServiceConnection :one
 UPDATE service_connections SET revision = revision + 1, generation = generation + 1, updated_at = now()
-WHERE id = $1 RETURNING id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at
+WHERE id = $1 RETURNING id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at, refresh_lease_token, refresh_lease_until
 `
 
 func (q *Queries) AdvanceServiceConnection(ctx context.Context, id uuid.UUID) (ServiceConnection, error) {
@@ -40,8 +40,25 @@ func (q *Queries) AdvanceServiceConnection(ctx context.Context, id uuid.UUID) (S
 		&i.Generation,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
+}
+
+const claimServiceRefreshLease = `-- name: ClaimServiceRefreshLease :exec
+UPDATE service_connections SET refresh_lease_token = $1, refresh_lease_until = $2 WHERE id = $3
+`
+
+type ClaimServiceRefreshLeaseParams struct {
+	Token uuid.NullUUID
+	Until *time.Time
+	ID    uuid.UUID
+}
+
+func (q *Queries) ClaimServiceRefreshLease(ctx context.Context, arg ClaimServiceRefreshLeaseParams) error {
+	_, err := q.db.Exec(ctx, claimServiceRefreshLease, arg.Token, arg.Until, arg.ID)
+	return err
 }
 
 const clearServiceConnectionAccounts = `-- name: ClearServiceConnectionAccounts :exec
@@ -104,7 +121,7 @@ func (q *Queries) DeleteServiceConnectionAuthStates(ctx context.Context, connect
 }
 
 const getServiceConnection = `-- name: GetServiceConnection :one
-SELECT id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at FROM service_connections WHERE id = $1
+SELECT id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at, refresh_lease_token, refresh_lease_until FROM service_connections WHERE id = $1
 `
 
 func (q *Queries) GetServiceConnection(ctx context.Context, id uuid.UUID) (ServiceConnection, error) {
@@ -130,6 +147,8 @@ func (q *Queries) GetServiceConnection(ctx context.Context, id uuid.UUID) (Servi
 		&i.Generation,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }
@@ -201,7 +220,7 @@ func (q *Queries) GetServiceConnectionGrant(ctx context.Context, arg GetServiceC
 
 const insertServiceConnection = `-- name: InsertServiceConnection :one
 INSERT INTO service_connections (team_id, provider_id, name, scopes, connected_by)
-VALUES ($1, $2, $3, $4, $5) RETURNING id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at
+VALUES ($1, $2, $3, $4, $5) RETURNING id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at, refresh_lease_token, refresh_lease_until
 `
 
 type InsertServiceConnectionParams struct {
@@ -241,6 +260,8 @@ func (q *Queries) InsertServiceConnection(ctx context.Context, arg InsertService
 		&i.Generation,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }
@@ -389,7 +410,7 @@ func (q *Queries) ListServiceConnectionGrants(ctx context.Context, connectionID 
 }
 
 const listServiceConnections = `-- name: ListServiceConnections :many
-SELECT id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at FROM service_connections
+SELECT id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at, refresh_lease_token, refresh_lease_until FROM service_connections
 WHERE ($1::uuid IS NULL OR team_id = $1)
 AND ($2::uuid IS NULL OR id > $2)
 ORDER BY id LIMIT $3
@@ -430,6 +451,8 @@ func (q *Queries) ListServiceConnections(ctx context.Context, arg ListServiceCon
 			&i.Generation,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RefreshLeaseToken,
+			&i.RefreshLeaseUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -442,7 +465,7 @@ func (q *Queries) ListServiceConnections(ctx context.Context, arg ListServiceCon
 }
 
 const lockServiceConnection = `-- name: LockServiceConnection :one
-SELECT id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at FROM service_connections WHERE id = $1 FOR UPDATE
+SELECT id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at, refresh_lease_token, refresh_lease_until FROM service_connections WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockServiceConnection(ctx context.Context, id uuid.UUID) (ServiceConnection, error) {
@@ -468,6 +491,8 @@ func (q *Queries) LockServiceConnection(ctx context.Context, id uuid.UUID) (Serv
 		&i.Generation,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }
@@ -519,7 +544,8 @@ func (q *Queries) LockServiceConsentUser(ctx context.Context, id uuid.UUID) (str
 
 const markServiceConnectionReconsent = `-- name: MarkServiceConnectionReconsent :exec
 UPDATE service_connections SET status = 'needs_reconsent', access_token_cipher = NULL, refresh_token_cipher = NULL,
-last_error_class = $1, generation = generation + 1, revision = revision + 1, updated_at = now()
+last_error_class = $1, refresh_lease_token = NULL, refresh_lease_until = NULL,
+generation = generation + 1, revision = revision + 1, updated_at = now()
 WHERE id = $2
 `
 
@@ -535,8 +561,9 @@ func (q *Queries) MarkServiceConnectionReconsent(ctx context.Context, arg MarkSe
 
 const refreshServiceConnectionTokens = `-- name: RefreshServiceConnectionTokens :one
 UPDATE service_connections SET scopes = $1, access_token_cipher = $2,
-refresh_token_cipher = $3, expires_at = $4, refreshed_at = now(), updated_at = now()
-WHERE id = $5 RETURNING id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at
+refresh_token_cipher = $3, expires_at = $4, refreshed_at = now(),
+refresh_lease_token = NULL, refresh_lease_until = NULL, updated_at = now()
+WHERE id = $5 RETURNING id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at, refresh_lease_token, refresh_lease_until
 `
 
 type RefreshServiceConnectionTokensParams struct {
@@ -576,12 +603,30 @@ func (q *Queries) RefreshServiceConnectionTokens(ctx context.Context, arg Refres
 		&i.Generation,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }
 
+const releaseServiceRefreshLease = `-- name: ReleaseServiceRefreshLease :exec
+UPDATE service_connections SET refresh_lease_token = NULL, refresh_lease_until = NULL
+WHERE id = $1 AND refresh_lease_token = $2
+`
+
+type ReleaseServiceRefreshLeaseParams struct {
+	ID    uuid.UUID
+	Token uuid.NullUUID
+}
+
+func (q *Queries) ReleaseServiceRefreshLease(ctx context.Context, arg ReleaseServiceRefreshLeaseParams) error {
+	_, err := q.db.Exec(ctx, releaseServiceRefreshLease, arg.ID, arg.Token)
+	return err
+}
+
 const rotateServiceConnectionRefresh = `-- name: RotateServiceConnectionRefresh :exec
-UPDATE service_connections SET refresh_token_cipher = $1, refreshed_at = now() WHERE id = $2
+UPDATE service_connections SET refresh_token_cipher = $1, refreshed_at = now(),
+refresh_lease_token = NULL, refresh_lease_until = NULL WHERE id = $2
 `
 
 type RotateServiceConnectionRefreshParams struct {
@@ -616,8 +661,9 @@ const storeServiceConnectionTokens = `-- name: StoreServiceConnectionTokens :one
 UPDATE service_connections SET status = 'active', scopes = $1, account_label = $2,
 access_token_cipher = $3, refresh_token_cipher = $4,
 expires_at = $5, connected_by = $6, connected_at = now(), last_error_class = NULL,
+refresh_lease_token = NULL, refresh_lease_until = NULL,
 revision = revision + 1, generation = generation + 1, updated_at = now()
-WHERE id = $7 RETURNING id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at
+WHERE id = $7 RETURNING id, team_id, provider_id, name, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_by, connected_at, refreshed_at, last_used_at, last_error_class, revision, generation, created_at, updated_at, refresh_lease_token, refresh_lease_until
 `
 
 type StoreServiceConnectionTokensParams struct {
@@ -661,6 +707,8 @@ func (q *Queries) StoreServiceConnectionTokens(ctx context.Context, arg StoreSer
 		&i.Generation,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }

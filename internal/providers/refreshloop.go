@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ncecere/open-mcp-portal/internal/store"
 	"github.com/ncecere/open-mcp-portal/internal/store/dbgen"
 )
@@ -62,13 +64,22 @@ func (s *Service) RunRefresh(ctx context.Context, interval time.Duration) (Refre
 		return RefreshSummary{}, err
 	}
 	sum := RefreshSummary{Due: len(due)}
+	provs := make(map[uuid.UUID]dbgen.AuthProvider)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, refreshConcurrency)
 	for _, c := range due {
-		p, err := s.q.GetAuthProvider(ctx, c.ProviderID)
-		if err != nil {
-			continue
+		if ctx.Err() != nil {
+			break
+		}
+		p, ok := provs[c.ProviderID]
+		if !ok {
+			var err error
+			p, err = s.q.GetAuthProvider(ctx, c.ProviderID)
+			if err != nil {
+				continue
+			}
+			provs[c.ProviderID] = p
 		}
 		wg.Add(1)
 		sem <- struct{}{}

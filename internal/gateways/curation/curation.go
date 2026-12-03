@@ -26,8 +26,28 @@ const (
 )
 
 type Constraint struct {
-	Fixed   json.RawMessage   `json:"fixed,omitempty"`
-	Allowed []json.RawMessage `json:"allowed,omitempty"`
+	Fixed       json.RawMessage     `json:"fixed,omitempty"`
+	Allowed     []json.RawMessage   `json:"allowed,omitempty"`
+	allowedKeys map[string]struct{} // pre-canonicalized keys for O(1) Merge checks (#136)
+}
+
+func (c *Constraint) buildAllowedKeys() {
+	if len(c.Allowed) == 0 {
+		c.allowedKeys = nil
+		return
+	}
+	w := newWorkBudget()
+	keys := make(map[string]struct{}, len(c.Allowed))
+	for _, raw := range c.Allowed {
+		v, err := parseValue(raw, w, true)
+		if err != nil {
+			continue
+		}
+		if k, ok := valueKey(v, w); ok {
+			keys[k] = struct{}{}
+		}
+	}
+	c.allowedKeys = keys
 }
 
 type Policy struct {
@@ -107,6 +127,12 @@ func Decode(raw []byte) (*Policy, error) {
 			c.Allowed = vals
 		}
 		p.Constraints[name] = c
+	}
+	for arg, c := range p.Constraints {
+		if len(c.Allowed) > 0 {
+			c.buildAllowedKeys()
+			p.Constraints[arg] = c
+		}
 	}
 	return &p, nil
 }
@@ -222,6 +248,7 @@ func Project(definition []byte, p *Policy) ([]byte, *Policy, error) {
 					return nil, nil, fmt.Errorf("argument %s allowed list has no values satisfying the original schema", arg)
 				}
 				c.Allowed = next
+				c.buildAllowedKeys()
 				p.Constraints[arg] = c
 				prop["enum"], _ = json.Marshal(next)
 				props[arg], _ = json.Marshal(prop)
@@ -257,7 +284,7 @@ func Merge(p *Policy, args json.RawMessage) (json.RawMessage, error) {
 				return nil, fmt.Errorf("argument %s is fixed by this gateway", arg)
 			}
 			obj[arg] = c.Fixed
-		} else if present && !contains(c.Allowed, v) {
+		} else if present && !c.allows(v) {
 			return nil, fmt.Errorf("argument %s is not allowed by this gateway", arg)
 		}
 	}
@@ -292,6 +319,23 @@ func object(raw []byte) (map[string]json.RawMessage, error) {
 	}
 	return o, err
 }
+func (c Constraint) allows(v json.RawMessage) bool {
+	if c.allowedKeys != nil {
+		w := newWorkBudget()
+		parsed, err := parseValue(v, w, false)
+		if err != nil {
+			return false
+		}
+		k, ok := valueKey(parsed, w)
+		if !ok {
+			return false
+		}
+		_, found := c.allowedKeys[k]
+		return found
+	}
+	return contains(c.Allowed, v)
+}
+
 func contains(vals []json.RawMessage, v json.RawMessage) bool {
 	parsed, err := value(v)
 	if err != nil {

@@ -107,15 +107,15 @@ UPDATE notification_inbox SET read_at = COALESCE(read_at, now()) WHERE id = @id 
 UPDATE notification_inbox SET read_at = now() WHERE user_id = @user_id AND read_at IS NULL;
 
 -- name: PurgeNotificationInbox :execrows
-WITH doomed AS (SELECT id FROM notification_inbox WHERE created_at < now() - interval '90 days' ORDER BY id LIMIT @batch_size)
+WITH doomed AS (SELECT id FROM notification_inbox WHERE created_at < now() - interval '90 days' ORDER BY created_at, id LIMIT @batch_size)
 DELETE FROM notification_inbox WHERE id IN (SELECT id FROM doomed);
 
 -- name: PurgeNotificationEvents :execrows
-WITH doomed AS (SELECT id FROM notification_events WHERE occurred_at < now() - interval '14 days' ORDER BY id LIMIT @batch_size)
+WITH doomed AS (SELECT id FROM notification_events WHERE occurred_at < now() - interval '14 days' ORDER BY occurred_at, id LIMIT @batch_size)
 DELETE FROM notification_events WHERE id IN (SELECT id FROM doomed);
 
 -- name: PurgeNotificationOutbox :execrows
-WITH doomed AS (SELECT id FROM notification_outbox WHERE created_at < now() - interval '14 days' ORDER BY id LIMIT @batch_size)
+WITH doomed AS (SELECT id FROM notification_outbox WHERE created_at < now() - interval '14 days' ORDER BY created_at, id LIMIT @batch_size)
 DELETE FROM notification_outbox WHERE id IN (SELECT id FROM doomed);
 
 -- Destinations.

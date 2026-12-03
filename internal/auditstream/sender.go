@@ -31,7 +31,16 @@ type Sender struct {
 	Box    *secrets.Box
 	Client *upstream.Client
 	// afterSend models a crash after acknowledgement but before durable finish.
-	afterSend func() error
+	afterSend    func() error
+	lastObserved time.Time
+	httpClient   *http.Client
+}
+
+func (s *Sender) sinkHTTPClient() *http.Client {
+	if s.httpClient == nil {
+		s.httpClient = SinkHTTPClient(s.Client)
+	}
+	return s.httpClient
 }
 
 func SinkAAD(id uuid.UUID, field string) []byte {
@@ -53,7 +62,6 @@ func (s *Sender) Loop(ctx context.Context, log *slog.Logger) {
 	var leader *pgx.Conn
 	defer func() { closeConn(ctx, leader) }()
 	for {
-		s.observe(ctx)
 		if leader == nil {
 			c, err := pgx.ConnectConfig(ctx, s.Pool.Config().ConnConfig.Copy())
 			if err == nil {
@@ -67,14 +75,21 @@ func (s *Sender) Loop(ctx context.Context, log *slog.Logger) {
 			}
 		}
 		if leader != nil {
-			if err := s.passWithLog(ctx, leader, log); err != nil {
+			enabled, err := s.passWithLog(ctx, leader, log)
+			if err != nil {
 				// Never log database or URL-bearing errors from this engine.
 				if ctx.Err() == nil {
 					log.Warn("audit sink pass failed")
 				}
 				closeConn(ctx, leader)
 				leader = nil
+			} else if enabled || time.Since(s.lastObserved) >= 15*time.Second {
+				s.observe(ctx)
+				s.lastObserved = time.Now()
 			}
+		} else if time.Since(s.lastObserved) >= 15*time.Second {
+			s.observe(ctx)
+			s.lastObserved = time.Now()
 		}
 		select {
 		case <-ctx.Done():
@@ -85,20 +100,21 @@ func (s *Sender) Loop(ctx context.Context, log *slog.Logger) {
 }
 
 func (s *Sender) pass(ctx context.Context, leader *pgx.Conn) error {
-	return s.passWithLog(ctx, leader, nil)
+	_, err := s.passWithLog(ctx, leader, nil)
+	return err
 }
 
-func (s *Sender) passWithLog(ctx context.Context, leader *pgx.Conn, log *slog.Logger) error {
+func (s *Sender) passWithLog(ctx context.Context, leader *pgx.Conn, log *slog.Logger) (bool, error) {
 	var enabled bool
 	if err := leader.QueryRow(ctx, `SELECT enabled FROM omp_audit_ext.sink_settings WHERE singleton`).Scan(&enabled); err != nil {
-		return err
+		return false, err
 	}
 	if !enabled {
-		return nil
+		return false, nil
 	}
 	rows, err := s.Pool.Query(ctx, `SELECT id FROM omp_audit_ext.sinks WHERE enabled AND state='active' AND next_attempt_at<=clock_timestamp()+interval '60 seconds' ORDER BY next_attempt_at,id LIMIT 100`)
 	if err != nil {
-		return err
+		return true, err
 	}
 	var sinks []uuid.UUID
 	for rows.Next() {
@@ -114,7 +130,7 @@ func (s *Sender) passWithLog(ctx context.Context, leader *pgx.Conn, log *slog.Lo
 		err = rows.Err()
 	}
 	if err != nil {
-		return err
+		return true, err
 	}
 	for _, id := range sinks {
 		candidate, e := loadSink(ctx, s.Pool, id)
@@ -122,21 +138,21 @@ func (s *Sender) passWithLog(ctx context.Context, leader *pgx.Conn, log *slog.Lo
 			continue
 		}
 		if e != nil {
-			return e
+			return true, e
 		}
 		if time.Now().Before(sinkDue(candidate)) {
 			continue
 		}
 		sent, e := heldNoticeSent(ctx, s.Pool, candidate)
 		if e != nil {
-			return e
+			return true, e
 		}
 		if sent {
 			continue
 		}
-		if e = s.deliver(ctx, leader, id); e != nil {
+		if e = s.deliverSink(ctx, leader, candidate); e != nil {
 			if leader.IsClosed() {
-				return e
+				return true, e
 			}
 			// Per-sink errors (stale revision, unflagged overflow, etc.) do not
 			// mean leadership was lost: keep the leader session alive (#134).
@@ -145,7 +161,7 @@ func (s *Sender) passWithLog(ctx context.Context, leader *pgx.Conn, log *slog.Lo
 			}
 		}
 	}
-	return nil
+	return true, nil
 }
 func loadSink(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
@@ -162,98 +178,108 @@ func (s *Sender) deliver(ctx context.Context, leader *pgx.Conn, id uuid.UUID) er
 	if err != nil {
 		return err
 	}
-	kind := "data"
-	first := sink.CursorSeq + 1
-	var last int64
-	var body []byte
-	var stream uuid.UUID
-	held := false
+	return s.deliverSink(ctx, leader, sink)
+}
+
+type preparedDelivery struct {
+	kind              string
+	first             int64
+	last              int64
+	stream            uuid.UUID
+	body              []byte
+	held              bool
+	unflaggedOverflow bool
+}
+
+func (s *Sender) prepareDelivery(ctx context.Context, leader *pgx.Conn, sink dbgen.OmpAuditExtSink) (preparedDelivery, bool, error) {
 	if sink.GapFirst != nil {
-		kind = "gap"
-		first = *sink.GapFirst
-		last = *sink.GapLast
-		if err = s.Pool.QueryRow(ctx, `SELECT stream_id FROM omp_audit.state WHERE singleton`).Scan(&stream); err != nil {
-			return err
+		var stream uuid.UUID
+		if err := s.Pool.QueryRow(ctx, `SELECT stream_id FROM omp_audit.state WHERE singleton`).Scan(&stream); err != nil {
+			return preparedDelivery{}, false, err
 		}
-		body, _ = json.Marshal(struct {
+		first, last := *sink.GapFirst, *sink.GapLast
+		body, _ := json.Marshal(struct {
 			Stream uuid.UUID `json:"stream_id"`
 			First  int64     `json:"gap_first"`
 			Last   int64     `json:"gap_last"`
 		}{stream, first, last})
-		body = append(body, '\n')
-	} else {
-		if sink.InflightLast != nil {
-			last = *sink.InflightLast
-		}
-		var batch Range
-		err = pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-			var e error
-			batch, e = readRange(ctx, tx, sink.CursorSeq, int(sink.BatchMaxRecords), sink.Profile == "full", last, 4<<20)
-			return e
-		})
-		if err != nil {
-			if errors.Is(err, ErrRangeExpired) || err.Error() == "range_expired" {
-				if !sink.Required {
-					_, err = leader.Exec(ctx, `SELECT omp_audit_ext.expire_sink($1,$2,$3)`, id, sink.Revision, sink.CursorSeq)
-					return err
-				}
-			}
-			return err
-		}
-		if len(batch.Envelopes) == 0 {
-			return nil
-		}
-		unflaggedOverflow := false
-		for i, e := range batch.Envelopes {
-			line := batch.Lines[i]
-			if last == 0 && len(body) > 0 && (e.Oversized || len(body)+len(line) > 4<<20) {
-				break
-			}
-			body = append(body, line...)
-			stream = e.Stream
-			if e.Oversized {
-				if e.Flags&2 == 0 && sink.Required && sink.Profile == "full" {
-					// Sealed before summary fields counted toward the oversized flag:
-					// the database cannot hold or acknowledge it. Record an integrity
-					// failure so backoff and audit.sink_failing notifications fire
-					// instead of spinning every second (#134).
-					if last == 0 {
-						last = e.Seq
-					}
-					unflaggedOverflow = true
-					break
-				}
-				held = sink.Required && sink.Profile == "full"
-				if last == 0 {
-					last = e.Seq
-				}
-				break
-			}
-		}
-		if unflaggedOverflow {
-			var token uuid.UUID
-			if err = leader.QueryRow(ctx, `SELECT omp_audit_ext.begin_attempt($1,$2,$3,$4,$5,$6)`, id, sink.Revision, sink.CursorSeq, kind, first, last).Scan(&token); err != nil {
-				return err
-			}
-			if err = s.finishDelivery(ctx, leader, id, token, "failed", "integrity"); err != nil {
-				return err
-			}
-			return errUnflaggedOverflow
-		}
-		// Count buffered lines to determine the endpoint without assuming seq adjacency.
-		n := bytes.Count(body, []byte{'\n'})
-		if sink.InflightLast == nil {
-			last = batch.Envelopes[n-1].Seq
-		}
-		if sink.InflightLast != nil && batch.Envelopes[n-1].Seq != last {
-			return ErrIntegrity
-		}
+		return preparedDelivery{kind: "gap", first: first, last: last, stream: stream, body: append(body, '\n')}, true, nil
 	}
-	var token uuid.UUID
-	if err = leader.QueryRow(ctx, `SELECT omp_audit_ext.begin_attempt($1,$2,$3,$4,$5,$6)`, id, sink.Revision, sink.CursorSeq, kind, first, last).Scan(&token); err != nil {
+	var last int64
+	if sink.InflightLast != nil {
+		last = *sink.InflightLast
+	}
+	var batch Range
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var e error
+		batch, e = readRange(ctx, tx, sink.CursorSeq, int(sink.BatchMaxRecords), sink.Profile == "full", last, 4<<20)
+		return e
+	})
+	if err != nil {
+		if (errors.Is(err, ErrRangeExpired) || err.Error() == "range_expired") && !sink.Required {
+			_, err = leader.Exec(ctx, `SELECT omp_audit_ext.expire_sink($1,$2,$3)`, sink.ID, sink.Revision, sink.CursorSeq)
+		}
+		return preparedDelivery{}, false, err
+	}
+	if len(batch.Envelopes) == 0 {
+		return preparedDelivery{}, false, nil
+	}
+	return assembleDataBatch(sink, batch, last)
+}
+
+func assembleDataBatch(sink dbgen.OmpAuditExtSink, batch Range, last int64) (preparedDelivery, bool, error) {
+	p := preparedDelivery{kind: "data", first: sink.CursorSeq + 1, last: last}
+	for i, e := range batch.Envelopes {
+		line := batch.Lines[i]
+		if p.last == 0 && len(p.body) > 0 && (e.Oversized || len(p.body)+len(line) > 4<<20) {
+			break
+		}
+		p.body = append(p.body, line...)
+		p.stream = e.Stream
+		if !e.Oversized {
+			continue
+		}
+		if p.last == 0 {
+			p.last = e.Seq
+		}
+		if e.Flags&2 == 0 && sink.Required && sink.Profile == "full" {
+			// Sealed before summary fields counted toward the oversized flag:
+			// the database cannot hold or acknowledge it. Record an integrity
+			// failure so backoff and audit.sink_failing notifications fire
+			// instead of spinning every second (#134).
+			p.unflaggedOverflow = true
+			return p, true, nil
+		}
+		p.held = sink.Required && sink.Profile == "full"
+		break
+	}
+	// Count buffered lines to determine the endpoint without assuming seq adjacency.
+	n := bytes.Count(p.body, []byte{'\n'})
+	if sink.InflightLast == nil {
+		p.last = batch.Envelopes[n-1].Seq
+	} else if batch.Envelopes[n-1].Seq != p.last {
+		return preparedDelivery{}, false, ErrIntegrity
+	}
+	return p, true, nil
+}
+
+func (s *Sender) deliverSink(ctx context.Context, leader *pgx.Conn, sink dbgen.OmpAuditExtSink) error {
+	id := sink.ID
+	p, ok, err := s.prepareDelivery(ctx, leader, sink)
+	if err != nil || !ok {
 		return err
 	}
-	class := s.post(ctx, sink, kind, first, last, stream, body)
+	var token uuid.UUID
+	if err = leader.QueryRow(ctx, `SELECT omp_audit_ext.begin_attempt($1,$2,$3,$4,$5,$6)`, id, sink.Revision, sink.CursorSeq, p.kind, p.first, p.last).Scan(&token); err != nil {
+		return err
+	}
+	if p.unflaggedOverflow {
+		if err = s.finishDelivery(ctx, leader, id, token, "failed", "integrity"); err != nil {
+			return err
+		}
+		return errUnflaggedOverflow
+	}
+	class := s.post(ctx, sink, p.kind, p.first, p.last, p.stream, p.body)
 	if s.afterSend != nil {
 		if err = s.afterSend(); err != nil {
 			return err
@@ -262,7 +288,7 @@ func (s *Sender) deliver(ctx context.Context, leader *pgx.Conn, id uuid.UUID) er
 	outcome := "ok"
 	if class != "" {
 		outcome = "failed"
-	} else if held {
+	} else if p.held {
 		outcome = "held"
 	}
 	return s.finishDelivery(ctx, leader, id, token, outcome, class)
@@ -365,7 +391,7 @@ func (s *Sender) post(ctx context.Context, sink dbgen.OmpAuditExtSink, kind stri
 	ts := time.Now().Unix()
 	req.Header.Set(notify.HeaderTimestamp, strconv.FormatInt(ts, 10))
 	req.Header.Set(notify.HeaderSignature, notify.SignatureHeader(ts, body, keys...))
-	return Send(SinkHTTPClient(s.Client), req)
+	return Send(s.sinkHTTPClient(), req)
 }
 func (s *Sender) observe(ctx context.Context) {
 	var failing float64

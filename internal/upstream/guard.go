@@ -547,21 +547,29 @@ func (b *cappedBody) Read(p []byte) (int, error) {
 // body cap. done closes its idle connections.
 func (c *Client) httpClient(t Target, ex *exchange) (client *http.Client, done func()) {
 	d := &dialer{allowPrivate: c.AllowPrivate, policyChecked: c.policyChecked, lookup: c.resolve(), connect: c.Dial}
-	tr := &http.Transport{
-		Proxy:                 nil, // never HTTP(S)_PROXY: the dialer must see the real destination
-		DialContext:           d.dial,
-		ForceAttemptHTTP2:     true,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: t.Timeout,
-		MaxIdleConns:          4,
-		IdleConnTimeout:       30 * time.Second,
-		// TLS 1.2 at least, the host name verified, and, for a server that has
-		// them, its own CA bundle in place of the system roots and its client
-		// certificate (tls.go). Every exchange builds its own transport, so no
-		// connection, HTTP/2 stream or TLS session is shared between servers
-		// (or between two TLS identities of one server): the identity is part
-		// of what the connection is.
-		TLSClientConfig: tlsConfig(t.TLS),
+	var tr *http.Transport
+	done = func() {}
+	if c.PoolConnections && !t.NoReplay {
+		if pooled, ok := c.pooledTransport(t, d); ok {
+			tr = pooled
+		}
+	}
+	if tr == nil {
+		tr = &http.Transport{
+			Proxy:                 nil, // never HTTP(S)_PROXY: the dialer must see the real destination
+			DialContext:           d.dial,
+			ForceAttemptHTTP2:     true,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ResponseHeaderTimeout: t.Timeout,
+			MaxIdleConns:          4,
+			IdleConnTimeout:       30 * time.Second,
+			// TLS 1.2 at least, the host name verified, and, for a server that has
+			// them, its own CA bundle in place of the system roots and its client
+			// certificate (tls.go). By default (PoolConnections=false) and always
+			// when NoReplay is set, every exchange builds its own transport.
+			TLSClientConfig: tlsConfig(t.TLS),
+		}
+		done = tr.CloseIdleConnections
 	}
 	return &http.Client{
 		Transport: &headerTransport{next: tr, creds: t.Credentials, identity: t.IdentityHeader,
@@ -571,5 +579,5 @@ func (c *Client) httpClient(t Target, ex *exchange) (client *http.Client, done f
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return fmt.Errorf("%w: MCP servers may not redirect", ErrBlockedAddress)
 		},
-	}, tr.CloseIdleConnections
+	}, done
 }

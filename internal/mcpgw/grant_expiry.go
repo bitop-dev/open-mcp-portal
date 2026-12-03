@@ -28,12 +28,17 @@ func (rc *request) guardAuthorityDeadline(o gateways.Offer, target *upstream.Tar
 	if rc.h != nil && rc.h.Gateways != nil {
 		check = rc.h.Gateways.GrantDeadlineLive
 	}
-	target.BeforeTransport = grantExpiryGuard(deadline, time.Now, check, target.BeforeTransport)
+	checkBefore := rc.approval != nil && rc.approval.plan.Required
+	target.BeforeTransport = grantExpiryGuardOpts(deadline, time.Now, check, checkBefore, target.BeforeTransport)
 }
 
 // A new client request may reevaluate still-live alternatives; this transport
 // attempt must never extend its frozen permit.
 func grantExpiryGuard(deadline time.Time, now func() time.Time, check grantClockCheck, prior func(context.Context, bool) error) func(context.Context, bool) error {
+	return grantExpiryGuardOpts(deadline, now, check, true, prior)
+}
+
+func grantExpiryGuardOpts(deadline time.Time, now func() time.Time, check grantClockCheck, checkBefore bool, prior func(context.Context, bool) error) func(context.Context, bool) error {
 	live := func(ctx context.Context) error {
 		if !now().Before(deadline) || check == nil {
 			return errGrantExpired
@@ -49,8 +54,13 @@ func grantExpiryGuard(deadline time.Time, now func() time.Time, check grantClock
 		return nil
 	}
 	return func(ctx context.Context, tool bool) error {
-		if err := live(ctx); err != nil {
-			return err
+		if !now().Before(deadline) || check == nil {
+			return errGrantExpired
+		}
+		if checkBefore {
+			if err := live(ctx); err != nil {
+				return err
+			}
 		}
 		if prior != nil {
 			if err := prior(ctx, tool); err != nil {

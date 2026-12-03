@@ -152,6 +152,7 @@ func scan(ctx context.Context, raw []byte, origin string, budget time.Duration, 
 		return
 	}
 	redactor := secretrules.NewRedactor(nil)
+	ownOrigin, _ := url.Parse(origin)
 	add := func(id, sev, ptr string, n int) {
 		if len(ptr) > 200 {
 			ptr = ptr[:strings.LastIndex(ptr[:200], "/")]
@@ -194,12 +195,11 @@ func scan(ctx context.Context, raw []byte, origin string, budget time.Duration, 
 				continue
 			}
 			if p.id == "external_url" {
-				own, _ := url.Parse(origin)
 				n := 0
-				if key == "description" {
+				if key == "description" && ownOrigin != nil {
 					for _, link := range compiled[i].FindAllString(normalized, 128) {
 						u, e := url.Parse(link)
-						if e == nil && own != nil && !strings.EqualFold(u.Host, own.Host) {
+						if e == nil && !strings.EqualFold(u.Host, ownOrigin.Host) {
 							n++
 						}
 					}
@@ -413,6 +413,36 @@ func invisible(r rune) bool {
 }
 
 func normalizePhrasing(text string) string {
+	// Fast path for plain ASCII: avoids NFKC + Unicode case-folding allocations
+	// on typical tool names, descriptions and JSON schema keywords (#136).
+	asciiOnly := true
+	for i := 0; i < len(text); i++ {
+		if text[i] >= 128 {
+			asciiOnly = false
+			break
+		}
+	}
+	if asciiOnly {
+		var out strings.Builder
+		out.Grow(len(text))
+		space := false
+		for i := 0; i < len(text); i++ {
+			b := text[i]
+			if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\v' || b == '\f' {
+				space = out.Len() > 0
+				continue
+			}
+			if space {
+				out.WriteByte(' ')
+				space = false
+			}
+			if b >= 'A' && b <= 'Z' {
+				b += 'a' - 'A'
+			}
+			out.WriteByte(b)
+		}
+		return out.String()
+	}
 	text = cases.Fold().String(norm.NFKC.String(text))
 	var out strings.Builder
 	out.Grow(len(text))

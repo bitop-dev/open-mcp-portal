@@ -130,8 +130,20 @@ LIMIT @page_size;
 -- name: RotateProviderConnectionRefreshToken :exec
 -- A narrowed refresh (decision 69) may rotate the refresh token; the stored
 -- access token is left as it is.
-UPDATE provider_connections SET refresh_token_cipher = @refresh_token_cipher, refreshed_at = now(), last_error_class = NULL
+UPDATE provider_connections
+SET refresh_token_cipher = @refresh_token_cipher, refreshed_at = now(), last_error_class = NULL,
+    refresh_lease_token = NULL, refresh_lease_until = NULL
 WHERE id = @id AND status = 'active';
+
+-- name: ClaimProviderRefreshLease :exec
+UPDATE provider_connections
+SET refresh_lease_token = @token, refresh_lease_until = @until
+WHERE id = @id;
+
+-- name: ReleaseProviderRefreshLease :exec
+UPDATE provider_connections
+SET refresh_lease_token = NULL, refresh_lease_until = NULL
+WHERE id = @id AND refresh_lease_token = @token;
 
 -- name: ListConnectionsDueForRefresh :many
 -- Active, refreshable connections to platform providers whose access token
@@ -242,14 +254,16 @@ RETURNING *;
 UPDATE provider_connections
 SET status = 'active', scopes = @scopes, account_label = COALESCE(sqlc.narg(account_label)::text, account_label),
     access_token_cipher = @access_token_cipher, refresh_token_cipher = @refresh_token_cipher, expires_at = @expires_at,
-    connected_at = now(), refreshed_at = NULL, last_error_class = NULL
+    connected_at = now(), refreshed_at = NULL, last_error_class = NULL,
+    refresh_lease_token = NULL, refresh_lease_until = NULL
 WHERE id = @id
 RETURNING *;
 
 -- name: SetProviderConnectionRefreshed :one
 UPDATE provider_connections
 SET access_token_cipher = @access_token_cipher, refresh_token_cipher = @refresh_token_cipher, expires_at = @expires_at,
-    scopes = @scopes, refreshed_at = now(), last_error_class = NULL
+    scopes = @scopes, refreshed_at = now(), last_error_class = NULL,
+    refresh_lease_token = NULL, refresh_lease_until = NULL
 WHERE id = @id
 RETURNING *;
 
@@ -258,6 +272,7 @@ RETURNING *;
 -- to reconnect.
 UPDATE provider_connections
 SET status = 'needs_reconsent', access_token_cipher = NULL, refresh_token_cipher = NULL, expires_at = NULL,
+    refresh_lease_token = NULL, refresh_lease_until = NULL,
     last_error_class = @error_class
 WHERE id = @id;
 

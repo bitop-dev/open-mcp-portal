@@ -315,7 +315,7 @@ func (s *Service) ListTeam(ctx context.Context, a authz.Actor, ref string, f Fil
 	}
 	p := f.query()
 	p.TeamID = null(sc.Team.ID)
-	rows, err := s.q.ListMCPCalls(ctx, p)
+	rows, err := s.listCalls(ctx, p)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +329,7 @@ func (s *Service) TeamCall(ctx context.Context, a authz.Actor, ref string, id in
 	if err != nil {
 		return Row{}, sc, err
 	}
-	rows, err := s.q.ListMCPCalls(ctx, dbgen.ListMCPCallsParams{TeamID: null(sc.Team.ID), CallID: &id, PageSize: 1})
+	rows, err := s.listCalls(ctx, dbgen.ListMCPCallsParams{TeamID: null(sc.Team.ID), CallID: &id, PageSize: 1})
 	if err != nil {
 		return Row{}, sc, err
 	}
@@ -355,7 +355,7 @@ func (s *Service) AdminList(ctx context.Context, a authz.Actor, f Filter) ([]Row
 		}
 		p.TeamID = null(t.ID)
 	}
-	rows, err := s.q.ListMCPCalls(ctx, p)
+	rows, err := s.listCalls(ctx, p)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +367,7 @@ func (s *Service) AdminCall(ctx context.Context, a authz.Actor, id int64) (Row, 
 	if !a.CanReadPlatform() {
 		return Row{}, errPlatformRead
 	}
-	rows, err := s.q.ListMCPCalls(ctx, dbgen.ListMCPCallsParams{CallID: &id, PageSize: 1})
+	rows, err := s.listCalls(ctx, dbgen.ListMCPCallsParams{CallID: &id, PageSize: 1})
 	if err != nil {
 		return Row{}, err
 	}

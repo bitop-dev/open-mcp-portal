@@ -105,39 +105,70 @@ func inspectAuditExtension(ctx context.Context, db RoleDB, role string, required
 	if bad {
 		out.Problems = append(out.Problems, "unsafe audit extension schema privileges: "+role)
 	}
-	for _, o := range objects {
-		if o.kind == "function" {
-			if err := db.QueryRow(ctx, `SELECT has_function_privilege($1,$2::oid,'EXECUTE')`, role, o.oid).Scan(&bad); err != nil {
-				return err
-			}
-			allowed := slices.Contains(o.privileges, "execute")
-			if (bad && !allowed) || (required && allowed && !bad) {
-				out.Problems = append(out.Problems, "audit extension function privilege mismatch: "+o.identity)
-			}
-			continue
-		}
-		for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"} {
-			if err := db.QueryRow(ctx, `SELECT has_table_privilege($1,$2::oid,$3)`, role, o.oid, priv).Scan(&bad); err != nil {
-				return err
-			}
-			allowed := priv == "SELECT" && slices.Contains(o.privileges, "select")
-			if (bad && !allowed) || (required && allowed && !bad) {
-				out.Problems = append(out.Problems, "audit extension table privilege mismatch: "+o.identity+" "+priv)
-			}
-		}
-		for _, col := range o.columns {
-			for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "REFERENCES"} {
-				if err := db.QueryRow(ctx, `SELECT has_column_privilege($1,$2::oid,$3,$4)`, role, o.oid, col, priv).Scan(&bad); err != nil {
-					return err
-				}
-				allowed := (priv == "SELECT" && slices.Contains(o.privileges, "select")) || (priv == "UPDATE" && slices.Contains(o.privileges, "update("+col+")"))
-				if (bad && !allowed) || (required && allowed && !bad) {
-					out.Problems = append(out.Problems, "audit extension column privilege mismatch: "+o.identity+"."+col+" "+priv)
-				}
-			}
-		}
+	// Replace 160+ sequential privilege queries with 2 set-based SQL checks (#137).
+	if err := inspectAuditExtObjects(ctx, db, role, required, out); err != nil {
+		return err
 	}
-	return nil
+	return inspectAuditExtColumns(ctx, db, role, required, out)
+}
+
+func inspectAuditExtObjects(ctx context.Context, db RoleDB, role string, required bool, out *RoleSafety) error {
+	rows, err := db.Query(ctx, `
+		WITH fn_checks AS (
+			SELECT 'audit extension function privilege mismatch: ' || m.identity AS msg
+			FROM omp_audit_ext.manifest m
+			WHERE m.kind = 'function'
+			  AND ((has_function_privilege($1, m.identity::regprocedure::oid, 'EXECUTE') AND NOT ('execute' = ANY(m.privileges)))
+			    OR ($2 AND ('execute' = ANY(m.privileges)) AND NOT has_function_privilege($1, m.identity::regprocedure::oid, 'EXECUTE')))
+		), tbl_checks AS (
+			SELECT 'audit extension table privilege mismatch: ' || m.identity || ' ' || p.priv AS msg
+			FROM omp_audit_ext.manifest m
+			CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']) AS p(priv)
+			WHERE m.kind = 'table'
+			  AND ((has_table_privilege($1, m.identity::regclass::oid, p.priv) AND NOT (p.priv = 'SELECT' AND 'select' = ANY(m.privileges)))
+			    OR ($2 AND (p.priv = 'SELECT' AND 'select' = ANY(m.privileges)) AND NOT has_table_privilege($1, m.identity::regclass::oid, p.priv)))
+		)
+		SELECT msg FROM fn_checks
+		UNION ALL
+		SELECT msg FROM tbl_checks`, role, required)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var msg string
+		if err := rows.Scan(&msg); err != nil {
+			return err
+		}
+		out.Problems = append(out.Problems, msg)
+	}
+	return rows.Err()
+}
+
+func inspectAuditExtColumns(ctx context.Context, db RoleDB, role string, required bool, out *RoleSafety) error {
+	rows, err := db.Query(ctx, `
+		SELECT 'audit extension column privilege mismatch: ' || m.identity || '.' || a.attname || ' ' || p.priv AS msg
+		FROM omp_audit_ext.manifest m
+		JOIN pg_attribute a ON a.attrelid = m.identity::regclass::oid AND a.attnum > 0 AND NOT a.attisdropped
+		CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','REFERENCES']) AS p(priv)
+		WHERE m.kind = 'table'
+		  AND ((has_column_privilege($1, m.identity::regclass::oid, a.attname, p.priv)
+		        AND NOT ((p.priv = 'SELECT' AND 'select' = ANY(m.privileges)) OR (p.priv = 'UPDATE' AND ('update(' || a.attname || ')') = ANY(m.privileges))))
+		    OR ($2
+		        AND ((p.priv = 'SELECT' AND 'select' = ANY(m.privileges)) OR (p.priv = 'UPDATE' AND ('update(' || a.attname || ')') = ANY(m.privileges)))
+		        AND NOT has_column_privilege($1, m.identity::regclass::oid, a.attname, p.priv)))`, role, required)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var msg string
+		if err := rows.Scan(&msg); err != nil {
+			return err
+		}
+		out.Problems = append(out.Problems, msg)
+	}
+	return rows.Err()
 }
 
 func reconcileAuditExtension(ctx context.Context, tx pgx.Tx, quoted string) error {

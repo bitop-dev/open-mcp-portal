@@ -47,9 +47,10 @@ type Networks struct {
 	ttl        time.Duration
 	now        func() time.Time
 
-	mu      sync.Mutex
-	policy  *netpolicy.Policy
-	expires time.Time
+	mu       sync.Mutex
+	policy   *netpolicy.Policy
+	expires  time.Time
+	revision uint64
 }
 
 var _ upstream.NetworkPolicy = (*Networks)(nil)
@@ -118,7 +119,17 @@ func (n *Networks) set(admin []netpolicy.Entry) *netpolicy.Policy {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.policy, n.expires = p, n.now().Add(n.ttl)
+	n.revision++
 	return p
+}
+
+// PolicyRevision returns a monotonically increasing counter bumped whenever the
+// cached network allowlist is refreshed or updated, so pooled transports never
+// outlive a policy change (#105).
+func (n *Networks) PolicyRevision() uint64 {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.revision
 }
 
 func decodeEntries(raw []byte) []netpolicy.Entry {
