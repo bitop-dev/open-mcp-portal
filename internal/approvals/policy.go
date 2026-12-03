@@ -43,44 +43,56 @@ func NormalizeRule(in RuleInput) (RuleInput, error) {
 	if len(in.Classes) > 3 || len(in.Approvers) > 100 {
 		return bad()
 	}
-	classes := make([]string, 0, len(in.Classes))
-	for _, c := range in.Classes {
-		if c != "read" && c != "write" && c != "destructive" {
-			return bad()
-		}
-		if slices.Contains(classes, c) {
-			return bad()
-		}
-		classes = append(classes, c)
+	classes, ok := normalizeRuleClasses(in.Classes)
+	if !ok {
+		return bad()
 	}
-	slices.Sort(classes)
 	in.Classes = classes
-	seen := map[string]bool{}
-	for _, a := range in.Approvers {
-		key := ""
-		switch a.Kind {
-		case "user":
-			if a.UserID == nil || *a.UserID == uuid.Nil || a.GroupName != nil {
-				return bad()
-			}
-			key = "user:" + a.UserID.String()
-		case "group":
-			if a.UserID != nil || a.GroupName == nil || strings.TrimSpace(*a.GroupName) == "" || len(*a.GroupName) > 1024 || utf8.RuneCountInString(*a.GroupName) > 256 || !safeText(*a.GroupName) {
-				return bad()
-			}
-			key = "group:" + *a.GroupName
-		default:
-			return bad()
-		}
-		if seen[key] {
-			return bad()
-		}
-		seen[key] = true
+	if !validApprovers(in.Approvers) {
+		return bad()
 	}
 	if in.Approvers == nil {
 		in.Approvers = []Selector{}
 	}
 	return in, nil
+}
+
+func normalizeRuleClasses(in []string) ([]string, bool) {
+	classes := make([]string, 0, len(in))
+	for _, c := range in {
+		if (c != "read" && c != "write" && c != "destructive") || slices.Contains(classes, c) {
+			return nil, false
+		}
+		classes = append(classes, c)
+	}
+	slices.Sort(classes)
+	return classes, true
+}
+
+func validApprovers(approvers []Selector) bool {
+	seen := make(map[string]bool, len(approvers))
+	for _, a := range approvers {
+		var key string
+		switch a.Kind {
+		case "user":
+			if a.UserID == nil || *a.UserID == uuid.Nil || a.GroupName != nil {
+				return false
+			}
+			key = "user:" + a.UserID.String()
+		case "group":
+			if a.UserID != nil || a.GroupName == nil || strings.TrimSpace(*a.GroupName) == "" || len(*a.GroupName) > 1024 || utf8.RuneCountInString(*a.GroupName) > 256 || !safeText(*a.GroupName) {
+				return false
+			}
+			key = "group:" + *a.GroupName
+		default:
+			return false
+		}
+		if seen[key] {
+			return false
+		}
+		seen[key] = true
+	}
+	return true
 }
 
 func safeText(s string) bool {

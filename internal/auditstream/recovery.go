@@ -72,25 +72,8 @@ func (s Sealer) rebase(ctx context.Context, resume *int64, hook func(string)) er
 	if hook != nil {
 		hook("locked")
 	}
-	var status string
-	if err = a.QueryRow(ctx, `SELECT status FROM omp_audit.state WHERE singleton FOR UPDATE`).Scan(&status); err != nil {
+	if err = prepareRebaseFence(ctx, a, resume); err != nil {
 		return err
-	}
-	if status != "rebasing" {
-		if _, err = a.Exec(ctx, `SELECT omp_audit.prepare_epoch('rebase',$1::bigint)`, resume); err != nil {
-			return err
-		}
-		if _, err = a.Exec(ctx, `UPDATE omp_audit.state SET status='rebasing',rebase_f=pg_current_xact_id(),rebase_resume_after=$1,cursor_txid=pg_current_xact_id(),cursor_id=0 WHERE singleton`, resume); err != nil {
-			return err
-		}
-	} else if resume != nil {
-		var stored *int64
-		if err = a.QueryRow(ctx, `SELECT rebase_resume_after FROM omp_audit.state WHERE singleton`).Scan(&stored); err != nil {
-			return err
-		}
-		if stored == nil || *stored != *resume {
-			return fmt.Errorf("cannot change resume sequence during an unfinished rebase")
-		}
 	}
 	if err = a.Commit(ctx); err != nil {
 		return err
@@ -98,26 +81,8 @@ func (s Sealer) rebase(ctx context.Context, resume *int64, hook func(string)) er
 	if hook != nil {
 		hook("fenced")
 	}
-	var pending []byte
-	if err = s.Pool.QueryRow(ctx, `SELECT epoch_pending FROM omp_audit.state WHERE singleton`).Scan(&pending); err != nil {
+	if err = s.sealPendingEpoch(ctx); err != nil {
 		return err
-	}
-	if pending != nil {
-		var p struct {
-			Summary EpochSummary `json:"summary"`
-		}
-		if err = json.Unmarshal(pending, &p); err != nil {
-			return err
-		}
-		h := EpochSummaryHash(p.Summary)
-		raw, _ := json.Marshal([]map[string]string{{"kind": "epoch_start", "summary_hash": fmt.Sprintf("%x", h)}})
-		var n int64
-		if err = s.Pool.QueryRow(ctx, `SELECT omp_audit.seal_batch('epoch',$1::jsonb)`, raw).Scan(&n); err != nil {
-			return err
-		}
-		if n != 1 {
-			return fmt.Errorf("incarnation changed while preparing rebase marker")
-		}
 	}
 	if _, err = s.Pool.Exec(ctx, `SELECT omp_audit.seal_batch('check','[]'::jsonb)`); err != nil {
 		return err
@@ -125,6 +90,71 @@ func (s Sealer) rebase(ctx context.Context, resume *int64, hook func(string)) er
 	if hook != nil {
 		hook("marked")
 	}
+	if err = s.sealRebaseSnapshot(ctx, b); err != nil {
+		return err
+	}
+	tag, err := s.Pool.Exec(ctx, `UPDATE omp_audit.state SET status='running' WHERE singleton AND status='rebasing' AND epoch_pending IS NULL`)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("rebase halted before completion")
+	}
+	return nil
+}
+
+func prepareRebaseFence(ctx context.Context, a pgx.Tx, resume *int64) error {
+	var status string
+	if err := a.QueryRow(ctx, `SELECT status FROM omp_audit.state WHERE singleton FOR UPDATE`).Scan(&status); err != nil {
+		return err
+	}
+	if status != "rebasing" {
+		if _, err := a.Exec(ctx, `SELECT omp_audit.prepare_epoch('rebase',$1::bigint)`, resume); err != nil {
+			return err
+		}
+		_, err := a.Exec(ctx, `UPDATE omp_audit.state SET status='rebasing',rebase_f=pg_current_xact_id(),rebase_resume_after=$1,cursor_txid=pg_current_xact_id(),cursor_id=0 WHERE singleton`, resume)
+		return err
+	}
+	if resume == nil {
+		return nil
+	}
+	var stored *int64
+	if err := a.QueryRow(ctx, `SELECT rebase_resume_after FROM omp_audit.state WHERE singleton`).Scan(&stored); err != nil {
+		return err
+	}
+	if stored == nil || *stored != *resume {
+		return fmt.Errorf("cannot change resume sequence during an unfinished rebase")
+	}
+	return nil
+}
+
+func (s Sealer) sealPendingEpoch(ctx context.Context) error {
+	var pending []byte
+	if err := s.Pool.QueryRow(ctx, `SELECT epoch_pending FROM omp_audit.state WHERE singleton`).Scan(&pending); err != nil {
+		return err
+	}
+	if pending == nil {
+		return nil
+	}
+	var p struct {
+		Summary EpochSummary `json:"summary"`
+	}
+	if err := json.Unmarshal(pending, &p); err != nil {
+		return err
+	}
+	h := EpochSummaryHash(p.Summary)
+	raw, _ := json.Marshal([]map[string]string{{"kind": "epoch_start", "summary_hash": fmt.Sprintf("%x", h)}})
+	var n int64
+	if err := s.Pool.QueryRow(ctx, `SELECT omp_audit.seal_batch('epoch',$1::jsonb)`, raw).Scan(&n); err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("incarnation changed while preparing rebase marker")
+	}
+	return nil
+}
+
+func (s Sealer) sealRebaseSnapshot(ctx context.Context, b pgx.Tx) error {
 	rows, err := b.Query(ctx, `SELECT a.id,a.row_uid FROM public.audit_log a WHERE NOT EXISTS(SELECT 1 FROM omp_audit.chain c WHERE c.row_uid=a.row_uid OR (a.txid IS NULL AND c.legacy_id=a.id)) ORDER BY a.id`)
 	if err != nil {
 		return err
@@ -152,16 +182,7 @@ func (s Sealer) rebase(ctx context.Context, resume *int64, hook func(string)) er
 		return err
 	}
 	if len(ids) > 0 {
-		if err = s.sealIDs(ctx, "rebase", ids, identities); err != nil {
-			return err
-		}
-	}
-	tag, err := s.Pool.Exec(ctx, `UPDATE omp_audit.state SET status='running' WHERE singleton AND status='rebasing' AND epoch_pending IS NULL`)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() != 1 {
-		return fmt.Errorf("rebase halted before completion")
+		return s.sealIDs(ctx, "rebase", ids, identities)
 	}
 	return nil
 }

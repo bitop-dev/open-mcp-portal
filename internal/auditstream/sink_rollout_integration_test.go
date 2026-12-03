@@ -14,13 +14,15 @@ import (
 	"github.com/ncecere/open-mcp-portal/internal/testutil"
 )
 
-// Use an unchanged executable, not a reimplementation of fanOutNext. Older
-// dispatchers consume unknown events without creating any recipient deliveries.
+// Use an unchanged executable, not a reimplementation of fanOutNext. Pre-0.15.1
+// dispatchers consume unknown sink events without creating any recipient deliveries.
+// Uses OMP_TEST_PRE_SINK_BINARY (distinct from OMP_TEST_PREVIOUS_BINARY, which
+// moves forward to v0.15.2+ releases that already know audit.sink_* events).
 func TestOldDispatcherDropsSinkEvents(t *testing.T) {
-	if os.Getenv("OMP_TEST_PREVIOUS_BINARY") == "" && os.Getenv("OMP_TEST_2A_BINARY") == "" {
-		t.Skip("set OMP_TEST_PREVIOUS_BINARY and OMP_TEST_2A_BINARY to real old executables")
+	if os.Getenv("OMP_TEST_PRE_SINK_BINARY") == "" && os.Getenv("OMP_TEST_2A_BINARY") == "" {
+		t.Skip("set OMP_TEST_PRE_SINK_BINARY (a pre-0.15.1 binary) or OMP_TEST_2A_BINARY to run")
 	}
-	for _, binary := range []string{os.Getenv("OMP_TEST_PREVIOUS_BINARY"), os.Getenv("OMP_TEST_2A_BINARY")} {
+	for _, binary := range []string{os.Getenv("OMP_TEST_PRE_SINK_BINARY"), os.Getenv("OMP_TEST_2A_BINARY")} {
 		if binary == "" {
 			continue
 		}

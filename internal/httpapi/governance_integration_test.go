@@ -119,7 +119,7 @@ func TestSunsetStopsServing(t *testing.T) {
 	e.mustSetCaps(e.owner, gwPath, sel(e.capID(e.owner, e.server, "tool", "echo")))
 	key := newKey(t, e.member, "laptop")
 	replacement := e.createServer(e.owner, "tools", "status-next", testutil.NewFakeMCP(t).URL(), nil)
-	sunset := time.Now().Add(4 * time.Second).UTC().Truncate(time.Millisecond)
+	sunset := time.Now().Add(time.Hour).UTC().Truncate(time.Millisecond)
 	code, ec, out := e.govPatch(e.owner, e.server, map[string]any{"lifecycle": "deprecated", "sunsetAt": sunset.Format(time.RFC3339Nano),
 		"replacementServerId": replacement.Id.String()})
 	if code != 200 {
@@ -140,7 +140,9 @@ func TestSunsetStopsServing(t *testing.T) {
 		t.Fatalf("a call before the sunset: %v %+v", err, res)
 	}
 	// Until the date: no change anywhere else. After it: unavailable with the reason.
-	time.Sleep(time.Until(sunset) + 300*time.Millisecond)
+	if _, err := e.app.Pool.Exec(context.Background(), `UPDATE mcp_servers SET sunset_at = now() - interval '1 second' WHERE id = $1`, e.server.Id); err != nil {
+		t.Fatal(err)
+	}
 	cs = connect(t, e.app, "support", key.Secret)
 	if got := toolNames(t, cs); len(got) != 0 {
 		t.Fatalf("after the sunset the gateway lists %v", got)

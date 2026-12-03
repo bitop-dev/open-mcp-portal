@@ -696,7 +696,11 @@ func TestPersonSecretNeverLeaks(t *testing.T) {
 		_, raw := e.admin.raw("GET", p, nil, nil)
 		e.seen = append(e.seen, string(raw))
 	}
-	time.Sleep(200 * time.Millisecond) // calls are recorded after the answer
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if e.scalar(`SELECT count(*)::text FROM mcp_call_payloads`) != "0" {
+			break
+		}
+	}
 	dump := strings.Join(e.seen, " ") + e.logs.String() +
 		e.scalar(`SELECT coalesce(string_agg(row_to_json(a)::text, ' '), '') FROM audit_log a`) +
 		e.scalar(`SELECT coalesce(string_agg(row_to_json(c)::text, ' '), '') FROM mcp_calls c`) +

@@ -475,31 +475,38 @@ func (c *Client) modernResult(ctx context.Context, t Target, ex *exchange, req F
 	default:
 		return nil, false, &Error{Class: ClassBadResponse, Message: "The server's result has an unsupported resultType."}
 	}
+	if err := decodeModernComplete(t, req.Method, r.msg.Result, out); err != nil {
+		return nil, false, err
+	}
+	return out, false, nil
+}
+
+func decodeModernComplete(t Target, method string, raw json.RawMessage, out *ForwardResult) error {
 	var err error
-	switch req.Method {
+	switch method {
 	case MethodToolsCall:
 		out.Tool = &mcp.CallToolResult{}
-		err = json.Unmarshal(r.msg.Result, out.Tool)
+		err = json.Unmarshal(raw, out.Tool)
 		if err == nil && out.Tool.Content == nil {
 			out.Tool.Content = []mcp.Content{}
 		}
 	case MethodPromptsGet:
 		out.Prompt = &mcp.GetPromptResult{}
-		err = json.Unmarshal(r.msg.Result, out.Prompt)
+		err = json.Unmarshal(raw, out.Prompt)
 		if err == nil && out.Prompt.Messages == nil {
 			out.Prompt.Messages = []*mcp.PromptMessage{}
 		}
 	default:
 		out.Read = &mcp.ReadResourceResult{}
-		err = json.Unmarshal(r.msg.Result, out.Read)
+		err = json.Unmarshal(raw, out.Read)
 		if err == nil && out.Read.Contents == nil {
 			out.Read.Contents = []*mcp.ResourceContents{}
 		}
 	}
 	if err != nil {
-		return nil, false, &Error{Class: ClassBadResponse, Message: "The server's result couldn't be read: " + t.safe(err.Error())}
+		return &Error{Class: ClassBadResponse, Message: "The server's result couldn't be read: " + t.safe(err.Error())}
 	}
-	return out, false, nil
+	return nil
 }
 
 // sameJSONValue compares a decoded progress token with the one sent.

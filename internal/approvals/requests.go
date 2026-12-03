@@ -32,24 +32,8 @@ func (s *Service) permissions(ctx context.Context, q *dbgen.Queries, a authz.Act
 	if err != nil {
 		return out, false, false, err
 	}
-	row, err := q.GetApprovalRule(ctx, r.RuleID)
-	reviewer := false
-	if err == nil {
-		rule, e := loadRule(ctx, q, row)
-		if e != nil {
-			// Corrupt policy grants no reviewer visibility. A private receipt must
-			// still be indistinguishable from a missing one, even in this case.
-			if !agent && !a.CanReadPlatform() {
-				return out, false, false, nil
-			}
-			return out, false, false, e
-		}
-		ids, e := reviewers(ctx, q, rule, requestBinding(r))
-		if e != nil {
-			return out, false, false, e
-		}
-		reviewer = slices.Contains(ids, a.UserID)
-	} else if !noRows(err) {
+	reviewer, err := isRuleReviewer(ctx, q, a, r, agent)
+	if err != nil {
 		return out, false, false, err
 	}
 	if !agent && !reviewer && !a.CanReadPlatform() {
@@ -63,22 +47,53 @@ func (s *Service) permissions(ctx context.Context, q *dbgen.Queries, a authz.Act
 	out.Stale = !live
 	out.CanDecide = reviewer && live && r.Status == Pending && liveDeadline(r, s.clock())
 	out.CanCancel = agent && !terminal(r.Status) && liveDeadline(r, s.clock())
-	out.CanRenew = agent && terminal(r.Status) && live && hasPreview
-	if out.CanRenew {
-		latest, e := q.FindApprovalRequestBinding(ctx, r.BindingDigest)
+	if agent && terminal(r.Status) && live && hasPreview {
+		canRenew, e := canRenewRequest(ctx, q, r, *current)
 		if e != nil {
 			return out, false, false, e
 		}
-		out.CanRenew = latest.ID == r.ID
-		if out.CanRenew {
-			ids, e := reviewers(ctx, q, *current, requestBinding(r))
-			if e != nil {
-				return out, false, false, e
-			}
-			out.CanRenew = len(ids) > 0
-		}
+		out.CanRenew = canRenew
 	}
 	return out, agent || reviewer || a.CanReadPlatform(), (agent || reviewer) && live && !terminal(r.Status) && liveDeadline(r, s.clock()), nil
+}
+
+func isRuleReviewer(ctx context.Context, q *dbgen.Queries, a authz.Actor, r dbgen.ApprovalRequest, agent bool) (bool, error) {
+	row, err := q.GetApprovalRule(ctx, r.RuleID)
+	if noRows(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	rule, e := loadRule(ctx, q, row)
+	if e != nil {
+		// Corrupt policy grants no reviewer visibility. A private receipt must
+		// still be indistinguishable from a missing one, even in this case.
+		if !agent && !a.CanReadPlatform() {
+			return false, nil
+		}
+		return false, e
+	}
+	ids, e := reviewers(ctx, q, rule, requestBinding(r))
+	if e != nil {
+		return false, e
+	}
+	return slices.Contains(ids, a.UserID), nil
+}
+
+func canRenewRequest(ctx context.Context, q *dbgen.Queries, r dbgen.ApprovalRequest, current Rule) (bool, error) {
+	latest, err := q.FindApprovalRequestBinding(ctx, r.BindingDigest)
+	if err != nil {
+		return false, err
+	}
+	if latest.ID != r.ID {
+		return false, nil
+	}
+	ids, err := reviewers(ctx, q, current, requestBinding(r))
+	if err != nil {
+		return false, err
+	}
+	return len(ids) > 0, nil
 }
 func lockRequest(ctx context.Context, q *dbgen.Queries, id uuid.UUID) (dbgen.ApprovalRequest, error) {
 	// Read snapshot without a lock to choose the immutable requester advisory

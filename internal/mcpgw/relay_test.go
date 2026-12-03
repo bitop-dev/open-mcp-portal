@@ -240,7 +240,16 @@ func TestStreamKeepAliveComments(t *testing.T) {
 	h.SetStreamKeepAlive(10 * time.Millisecond)
 	rc := &request{w: rec, r: httptest.NewRequest("POST", "/mcp/x", nil), h: h}
 	st := rc.startStream(rawJSON(`"t"`))
-	time.Sleep(80 * time.Millisecond)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		st.mu.Lock()
+		n := strings.Count(rec.Body.String(), ": keep-alive\n\n")
+		st.mu.Unlock()
+		if n >= 3 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	st.close()
 	if n := strings.Count(rec.Body.String(), ": keep-alive\n\n"); n < 3 {
 		t.Fatalf("%d keep-alive comments", n)

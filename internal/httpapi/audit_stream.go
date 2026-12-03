@@ -264,15 +264,10 @@ func (a *api) auditVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	first := envs[0]
-	anchor := from - 1
-	if first.Seq > from {
-		if !auditstream.Contiguous(anchor, first) && (first.Kind != "epoch_start" || first.EpochSummary == nil || first.EpochSummary.GapFrom == nil || first.EpochSummary.GapTo == nil || from < *first.EpochSummary.GapFrom || from > *first.EpochSummary.GapTo) {
-			httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": from})
-			return
-		}
-		anchor = first.EpochSummary.PredecessorSeq
-	} else if first.Kind == "epoch_start" && first.EpochSummary != nil {
-		anchor = first.EpochSummary.PredecessorSeq
+	anchor, ok := verifyStartAnchor(from, first)
+	if !ok {
+		httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": from})
+		return
 	}
 	prev, ok, err := verifyAnchorHash(r.Context(), tx, anchor, first.Stream)
 	if failed(w, r, err) {
@@ -286,21 +281,10 @@ func (a *api) auditVerify(w http.ResponseWriter, r *http.Request) {
 	if failed(w, r, err) {
 		return
 	}
-	prevSeq := anchor
-	for _, env := range envs {
-		if !auditstream.Contiguous(prevSeq, env) {
-			observability.AuditStreamIntegrity.WithLabelValues("chain_gap").Inc()
-			httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": prevSeq + 1})
-			return
-		}
-		if !verifyAuditEnvelope(env, prev, authorities) {
-			observability.AuditStreamIntegrity.WithLabelValues("digest_mismatch").Inc()
-			httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": env.Seq})
-			return
-		}
-		b, _ := hex.DecodeString(env.Chain)
-		copy(prev[:], b)
-		prevSeq = env.Seq
+	prevSeq, badSeq := verifyEnvelopeChain(envs, anchor, prev, authorities)
+	if badSeq != 0 {
+		httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": badSeq})
+		return
 	}
 	expectedEnd := min(to, tip)
 	if prevSeq < expectedEnd && !a.closedByNextEpoch(r.Context(), tx, prevSeq+1, expectedEnd) {
@@ -309,6 +293,40 @@ func (a *api) auditVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, 200, map[string]any{"valid": true})
+}
+
+func verifyStartAnchor(from int64, first auditstream.Envelope) (int64, bool) {
+	anchor := from - 1
+	if first.Seq > from {
+		gap := first.Kind == "epoch_start" && first.EpochSummary != nil && first.EpochSummary.GapFrom != nil && first.EpochSummary.GapTo != nil &&
+			from >= *first.EpochSummary.GapFrom && from <= *first.EpochSummary.GapTo
+		if !auditstream.Contiguous(anchor, first) && !gap {
+			return 0, false
+		}
+		return first.EpochSummary.PredecessorSeq, true
+	}
+	if first.Kind == "epoch_start" && first.EpochSummary != nil {
+		return first.EpochSummary.PredecessorSeq, true
+	}
+	return anchor, true
+}
+
+func verifyEnvelopeChain(envs []auditstream.Envelope, anchor int64, prev [32]byte, authorities map[auditstream.CheckpointKID]auditstream.CheckpointAuthority) (int64, int64) {
+	prevSeq := anchor
+	for _, env := range envs {
+		if !auditstream.Contiguous(prevSeq, env) {
+			observability.AuditStreamIntegrity.WithLabelValues("chain_gap").Inc()
+			return prevSeq, prevSeq + 1
+		}
+		if !verifyAuditEnvelope(env, prev, authorities) {
+			observability.AuditStreamIntegrity.WithLabelValues("digest_mismatch").Inc()
+			return prevSeq, env.Seq
+		}
+		b, _ := hex.DecodeString(env.Chain)
+		copy(prev[:], b)
+		prevSeq = env.Seq
+	}
+	return prevSeq, 0
 }
 
 func verifyAnchorHash(ctx context.Context, tx pgx.Tx, anchor int64, stream uuid.UUID) ([32]byte, bool, error) {

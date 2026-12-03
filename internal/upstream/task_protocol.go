@@ -104,52 +104,66 @@ func parseTaskState(raw json.RawMessage, create bool, expectedID string) (*TaskS
 	default:
 		return nil, invalidTaskState()
 	}
+	if err := parseTaskMeta(w, t); err != nil {
+		return nil, err
+	}
+	if create {
+		return t, nil // Unknown/variant payloads are not relayed from creation.
+	}
+	if err := parseTaskPayload(w, t); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+func parseTaskMeta(w taskWire, t *TaskState) error {
 	if len(*w.CreatedAt) > 100 || len(*w.UpdatedAt) > 100 {
-		return nil, invalidTaskState()
+		return invalidTaskState()
 	}
 	var err error
 	if t.CreatedAt, err = time.Parse(time.RFC3339Nano, *w.CreatedAt); err != nil {
-		return nil, invalidTaskState()
+		return invalidTaskState()
 	}
 	if t.LastUpdatedAt, err = time.Parse(time.RFC3339Nano, *w.UpdatedAt); err != nil || t.LastUpdatedAt.Before(t.CreatedAt) {
-		return nil, invalidTaskState()
+		return invalidTaskState()
 	}
 	if len(w.Message) > 0 {
 		if bytes.Equal(bytes.TrimSpace(w.Message), []byte("null")) || json.Unmarshal(w.Message, &t.Message) != nil || len(t.Message) > MaxTaskTextBytes {
-			return nil, invalidTaskState()
+			return invalidTaskState()
 		}
 	}
 	if !bytes.Equal(bytes.TrimSpace(w.TTL), []byte("null")) {
 		v, err := taskInteger(w.TTL, true)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		t.TTLMillis = &v
 	}
 	if len(w.Poll) > 0 {
 		v, err := taskInteger(w.Poll, true)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		t.PollMillis = &v
 	}
-	if create {
-		return t, nil // Unknown/variant payloads are not relayed from creation.
-	}
+	return nil
+}
+
+func parseTaskPayload(w taskWire, t *TaskState) error {
 	switch t.Status {
 	case TaskInputRequired:
 		if !taskObject(w.InputRequests) || len(w.InputRequests) > MaxTaskInputBytes {
-			return nil, invalidTaskState()
+			return invalidTaskState()
 		}
 		t.InputRequests = bytes.Clone(w.InputRequests)
 	case TaskCompleted:
 		if !taskObject(w.Result) {
-			return nil, invalidTaskState()
+			return invalidTaskState()
 		}
 		t.Result = bytes.Clone(w.Result)
 	case TaskFailed:
 		if !taskObject(w.Error) {
-			return nil, invalidTaskState()
+			return invalidTaskState()
 		}
 		var e struct {
 			Code    json.RawMessage `json:"code"`
@@ -157,15 +171,15 @@ func parseTaskState(raw json.RawMessage, create bool, expectedID string) (*TaskS
 			Data    json.RawMessage `json:"data"`
 		}
 		if json.Unmarshal(w.Error, &e) != nil || e.Message == nil || len(*e.Message) > MaxTaskTextBytes {
-			return nil, invalidTaskState()
+			return invalidTaskState()
 		}
 		code, err := taskInteger(e.Code, false)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		t.Error = &TaskExecutionError{Code: code, Message: *e.Message, Data: bytes.Clone(e.Data)}
 	}
-	return t, nil
+	return nil
 }
 
 // ParseTaskAcknowledgement validates the empty standard-result shape of update

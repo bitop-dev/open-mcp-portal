@@ -286,26 +286,9 @@ func planLifecycle(ctx context.Context, q *dbgen.Queries, cur dbgen.McpServer, n
 	if next.DeprecatedAt == nil {
 		next.DeprecatedAt = &now
 	}
-	sunset := cur.SunsetAt
-	if in.SetSunsetAt {
-		sunset = in.SunsetAt
-	} else if cur.Lifecycle == LifecycleSunset && target == LifecycleDeprecated {
-		sunset = nil // coming back from a sunset: no date unless one is sent
-	}
-	switch target {
-	case LifecycleDeprecated:
-		// A date the request sends must lie ahead; a stored one that has
-		// passed since (a derived sunset) is only refused when it is sent again.
-		if in.SetSunsetAt && sunset != nil && !sunset.After(now) {
-			return errSunsetPast
-		}
-	case LifecycleSunset:
-		if sunset == nil {
-			if in.SetSunsetAt {
-				return errSunsetRequired
-			}
-			sunset = &now // sunset now
-		}
+	sunset, err := resolveLifecycleSunset(cur.Lifecycle, target, cur.SunsetAt, in, now)
+	if err != nil {
+		return err
 	}
 	next.SunsetAt = sunset
 	if in.SetReplacement {
@@ -318,6 +301,31 @@ func planLifecycle(ctx context.Context, q *dbgen.Queries, cur dbgen.McpServer, n
 		}
 	}
 	return nil
+}
+
+func resolveLifecycleSunset(curLife, target string, curSunset *time.Time, in *GovernanceInput, now time.Time) (*time.Time, error) {
+	sunset := curSunset
+	if in.SetSunsetAt {
+		sunset = in.SunsetAt
+	} else if curLife == LifecycleSunset && target == LifecycleDeprecated {
+		sunset = nil // coming back from a sunset: no date unless one is sent
+	}
+	switch target {
+	case LifecycleDeprecated:
+		// A date the request sends must lie ahead; a stored one that has
+		// passed since (a derived sunset) is only refused when it is sent again.
+		if in.SetSunsetAt && sunset != nil && !sunset.After(now) {
+			return nil, errSunsetPast
+		}
+	case LifecycleSunset:
+		if sunset == nil {
+			if in.SetSunsetAt {
+				return nil, errSunsetRequired
+			}
+			sunset = &now // sunset now
+		}
+	}
+	return sunset, nil
 }
 
 // maxReplacementChain bounds the walk that refuses a cycle of replacements.

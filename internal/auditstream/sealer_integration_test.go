@@ -51,6 +51,11 @@ func drain(t *testing.T, p *pgxpool.Pool) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	var foreign int64
+	_ = p.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname <> current_database() AND backend_xid IS NOT NULL`).Scan(&foreign)
+	if foreign > 0 {
+		t.Fatalf("watermark did not clear within two minutes (%d foreign writing transaction(s) active in other databases on this PostgreSQL server; use a dedicated test server for full gates)", foreign)
+	}
 	t.Fatal("watermark did not clear within two minutes (cluster-wide writing transaction)")
 }
 func waitWatermark(t *testing.T, p *pgxpool.Pool) {

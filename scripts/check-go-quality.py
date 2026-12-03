@@ -69,8 +69,8 @@ def measure():
                "cmd", "internal", "pkg", "examples"],
         cwd=ROOT, capture_output=True, text=True,
     )
-    if res.returncode not in (0, 1):
-        sys.exit(f"gocyclo failed:\n{res.stderr}")
+    if res.returncode not in (0, 1) or res.stderr.strip() or (res.returncode == 1 and not res.stdout.strip()):
+        sys.exit(f"gocyclo failed (exit {res.returncode}):\n{res.stderr or res.stdout}")
     over = {}
     for line in res.stdout.splitlines():
         score, pkg, func, pos = line.split(" ", 3)

@@ -30,7 +30,7 @@ Follow-ups, none blocking:
 - **#72:** measurement gaps A1 (aggregate public-corpus report), A2 (CPU/allocation gates, a real 2,000-definition refresh) and A5 (full refresh-response byte comparison); see [the report](scanning-72-report.md).
 - **#73 UI:** jsdom/axe evidence only; no real-browser, mobile or screen-reader check yet.
 - **#38:** slice 2 (signed checkpoints, webhook sink, Admin › Audit sinks), slice 3 (syslog TLS, OTLP), slice 4 (bulk exports). Whether streaming should ever default to on is a later owner decision.
-- **Flaky tests:** [#83](https://github.com/ncecere/open-mcp-portal/issues/83) (approvals detail 409 under contention) and [#85](https://github.com/ncecere/open-mcp-portal/issues/85) (allow-server rate limit across a window boundary).
+- **Flaky tests:** [#83](https://github.com/bitop-dev/open-mcp-portal/issues/83) (approvals detail 409 under contention) and [#85](https://github.com/bitop-dev/open-mcp-portal/issues/85) (allow-server rate limit across a window boundary).
 - **Real-world evidence:** #13–#20, which need the owner (#14/#15 clients, #17 token refresh, #20 pilot team).
 
 The development machine (`bitop-coder-00`, set up again on 2026-11-21) has no development instance or `omp` database. Its owned disposable test PostgreSQL container is `omp-test-pg-main` (55452, tmpfs-backed); set `OMP_TEST_DATABASE_URL` to it, because the Makefile default (55442) is the compose Postgres, which is not running. Go and sqlc 1.31.1 are installed under `~/.local`; cosign is not. A linked worker machine, `bitop-coder-01`, has its own checkout. `/tmp` is a shared 7.5 GB tmpfs: set `GOTMPDIR` to a directory on disk for full suites.
@@ -47,19 +47,19 @@ The earlier [global authority-gate contract](scim-authority-transaction-contract
 
 Catalog search (#49) is **excluded from this release** and stays unmerged on `fix/catalog-search-validation` (0db6480), with its evidence preserved. It passed review, its malformed-query fix, all four full PostgreSQL suites and 898 browser unit tests. The strict runtime browser check still reports one axe color-contrast *incomplete* in a desktop page resized to 390px. A settled-layout rerun refuted the timing hypothesis: the first row's text is partly under the shared table's sticky end column, so axe can't determine its background. A freshly loaded mobile page has none, and no contrast failure was measured. Clearing it needs an upstream bitop-ui `DataTable` change or different catalog narrow-width columns, outside this release's scope; no assertion was relaxed.
 
-[#71 acceptance](https://github.com/ncecere/open-mcp-portal/issues/71#issuecomment-6549256409) closes only the shipped shared-rule extraction after fresh unchanged capture/sentinel races in both roles. **23 issues remain open:15 development and eight real-world evidence issues.** Other returned Terraform/corpus/audit/key-provider branches remain unmerged/unaccepted. All reusable worker VMs remain up; the catalog reviewer has completed and is idle, while the main thread owns current implementation/proof work.
+[#71 acceptance](https://github.com/bitop-dev/open-mcp-portal/issues/71#issuecomment-6549256409) closes only the shipped shared-rule extraction after fresh unchanged capture/sentinel races in both roles. **23 issues remain open:15 development and eight real-world evidence issues.** Other returned Terraform/corpus/audit/key-provider branches remain unmerged/unaccepted. All reusable worker VMs remain up; the catalog reviewer has completed and is idle, while the main thread owns current implementation/proof work.
 
 ## v0.11.0 (2026-10-31): published and independently verified; pause honored before resumption
 
 The release combines personal credential final-write checks, #71's shared secret-rule registry and the GitHub Action slice of #47. The parent reviewed actual exported diffs, independently proved redaction-source equivalence, and fixed three Action findings with retained negative regressions. At frozen runtime `533ff1304ce9bd4c6c8d899b3421a78a7caa40d1`, all four complete mandatory-PostgreSQL suites passed: role0 normal/race558.682s/1,180.776s; role1 normal/race610.516s/1,239.448s. Every package retained its20-minute budget. All896 browser tests, three Node compatibility checks,18 Action contracts, generation/static/web/deployment/advisory checks passed; npm audit found zero vulnerabilities. Initial audit and Node-test-discovery failures remain preserved.
 
-[Exact-source CI41229854032](https://github.com/ncecere/open-mcp-portal/actions/runs/41229854032) passed all seven jobs; [smoke41232239010](https://github.com/ncecere/open-mcp-portal/actions/runs/41232239010) passed all five/both CNIs, [upgrade/canary41232241915](https://github.com/ncecere/open-mcp-portal/actions/runs/41232241915) passed from v0.10.1 with rollback/negative control, and [load41232244538](https://github.com/ncecere/open-mcp-portal/actions/runs/41232244538) passed. A fresh-context read-only scoped authority review found no concrete high/critical defect. The exact source runtime preserved a real pre-upgrade synthetic-identity OIDC session on the existing isolated database/keys, passed fresh Authentik login and a real personal PKCE callback/storage flow without a server grant. Four desktop/mobile home/connections states had zero violations/incompletes/overflow. The actual verified v0.10.1 image also passed same-database restricted-runtime/session/CAS-write compatibility while preserving the new ciphertext. Harness-only CSP-instrumentation and missing-host-client failures are retained; source assertions/security policy were not weakened.
+[Exact-source CI41229854032](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41229854032) passed all seven jobs; [smoke41232239010](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41232239010) passed all five/both CNIs, [upgrade/canary41232241915](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41232241915) passed from v0.10.1 with rollback/negative control, and [load41232244538](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41232244538) passed. A fresh-context read-only scoped authority review found no concrete high/critical defect. The exact source runtime preserved a real pre-upgrade synthetic-identity OIDC session on the existing isolated database/keys, passed fresh Authentik login and a real personal PKCE callback/storage flow without a server grant. Four desktop/mobile home/connections states had zero violations/incompletes/overflow. The actual verified v0.10.1 image also passed same-database restricted-runtime/session/CAS-write compatibility while preserving the new ciphertext. Harness-only CSP-instrumentation and missing-host-client failures are retained; source assertions/security policy were not weakened.
 
-Immutable source `ceff51ac75f16b87f8e94ad5bd24bc14584dae3f`, annotated tag `531d3bf225d6458df59381357ba03328bde0a2de`; [release](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.11.0), published2026-10-31T20:30:01Z. Only four evidence documents differ from the fully tested runtime; all other1,582 tracked files and immutable migration hashes were verified unchanged. Final-source [main CI41236842647](https://github.com/ncecere/open-mcp-portal/actions/runs/41236842647), [smoke41236842631](https://github.com/ncecere/open-mcp-portal/actions/runs/41236842631), [upgrade/canary41237178884](https://github.com/ncecere/open-mcp-portal/actions/runs/41237178884) and [load41237181634](https://github.com/ncecere/open-mcp-portal/actions/runs/41237181634) all passed. [Native publication41238814999](https://github.com/ncecere/open-mcp-portal/actions/runs/41238814999) passed all four jobs. [Tag CI41238814995](https://github.com/ncecere/open-mcp-portal/actions/runs/41238814995) passed all seven jobs; [tag upgrade41238814982](https://github.com/ncecere/open-mcp-portal/actions/runs/41238814982) passed with its design-skipped canary backed by the explicit same-source manual proof.
+Immutable source `ceff51ac75f16b87f8e94ad5bd24bc14584dae3f`, annotated tag `531d3bf225d6458df59381357ba03328bde0a2de`; [release](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.11.0), published2026-10-31T20:30:01Z. Only four evidence documents differ from the fully tested runtime; all other1,582 tracked files and immutable migration hashes were verified unchanged. Final-source [main CI41236842647](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41236842647), [smoke41236842631](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41236842631), [upgrade/canary41237178884](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41237178884) and [load41237181634](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41237181634) all passed. [Native publication41238814999](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41238814999) passed all four jobs. [Tag CI41238814995](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41238814995) passed all seven jobs; [tag upgrade41238814982](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41238814982) passed with its design-skipped canary backed by the explicit same-source manual proof.
 
 Verified index `ghcr.io/ncecere/open-mcp-portal@sha256:1dc3b19d2d13546064165ed860ef07afd94d3e773d77a411132ffdc4a77a1a13`. Independent source/ref/OIDC/workflow-SHA/transparency/two-architecture/SPDX/SLSAv1/16-asset/15-checksum checks passed. All six genuine CLI signatures and byte-identical pinned-Go rebuilds passed; Linux execution only. The actual published read-only UID65532/restricted runtime reopened a source-created session as its first application request, preserving identity/role/groups and ciphertext without DB/key/bootstrap reset. Fresh real Authentik login/personal reconnect, four desktop/mobile browser states with zero violations/incompletes/overflow, and signed Linux CLI read-only token/export/revocation checks passed. The disposable token was revoked. No human pilot, natural-expiry soak, live logout race or whole-product security/accessibility claim.
 
-The separate evidence/example-pin follow-up `cc44f0433c372785dd151f2425a222d812b364c6` passed local generation/lint/build/k8s/actionlint plus all seven [CI41240308579](https://github.com/ncecere/open-mcp-portal/actions/runs/41240308579) and five [smoke41240308592](https://github.com/ncecere/open-mcp-portal/actions/runs/41240308592) jobs. The original Release body was preserved with one dated verification footer; tag/assets/index stayed unchanged. Corpus/audit full-suite failures and the interrupted unrelated diagnostic comparison remain unaccepted; partial suites are not credited. The owner subsequently requested resumption of the bounded batch above. See [release notes](releases/v0.11.0.md).
+The separate evidence/example-pin follow-up `cc44f0433c372785dd151f2425a222d812b364c6` passed local generation/lint/build/k8s/actionlint plus all seven [CI41240308579](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41240308579) and five [smoke41240308592](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41240308592) jobs. The original Release body was preserved with one dated verification footer; tag/assets/index stayed unchanged. Corpus/audit full-suite failures and the interrupted unrelated diagnostic comparison remain unaccepted; partial suites are not credited. The owner subsequently requested resumption of the bounded batch above. See [release notes](releases/v0.11.0.md).
 
 The two initial ephemeral Boat workers were stopped after export, before the owner's newer reuse instruction. **New coding sandboxes must stay up for reuse after assignments and artifact export**, with names shared immediately, fresh issue branches/conversations, one writer per sandbox and explicit provider-expiry limits. No production/infrastructure credentials are forwarded. Historical main-thread-only instructions are superseded by this explicit bounded Boat/Codex authorization. v1 remains owner-only.
 
@@ -67,16 +67,16 @@ The two initial ephemeral Boat workers were stopped after export, before the own
 
 A deterministic real-PostgreSQL barrier reproduced the existing invite acceptance/revocation deadlock (`40P01`). Acceptance now locks every UUID-sorted candidate team before invite/member writes and rechecks current revocation, role and database-clock expiry after waits. Existing membership roles remain unchanged. Repeated focused races and all four complete mandatory-PostgreSQL suites passed in actual role modes at runtime snapshot `5611acf`: normal/race533s/1,157s and593s/1,200s; every HTTP package under the unchanged20-minute per-package budget. All896 web tests/static/deployment/advisory checks, source runtime/browser and actual published-v0.10.0 schema50/session/CAS-write compatibility passed. Source and published browser checks each covered four desktop/mobile states with zero violations, incompletes or overflow. No migration, SCIM endpoint, decision90 or new authority is added.
 
-- Immutable source `3afa9df8d521958ec55383a70fdb225ec3ba93ad`, annotated tag `bf8927c2d0e4e07163c57360bb3b260f51a80b44`; [release](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.10.1), published2026-10-30T21:11:24Z. Only three evidence documents differ from the fully tested runtime snapshot.
+- Immutable source `3afa9df8d521958ec55383a70fdb225ec3ba93ad`, annotated tag `bf8927c2d0e4e07163c57360bb3b260f51a80b44`; [release](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.10.1), published2026-10-30T21:11:24Z. Only three evidence documents differ from the fully tested runtime snapshot.
 - Verified index `ghcr.io/ncecere/open-mcp-portal@sha256:d330d4ce750d10d6a3fe67de7fd5393fc3e907e5b9b148f0eb2c1961cb0fb362`. The example overlay now pins this independently verified digest; validate this separate follow-up's exact-head CI/smoke before calling the follow-up complete.
-- [Exact-source validation-ref CI41123880762](https://github.com/ncecere/open-mcp-portal/actions/runs/41123880762) and [tag CI41128361331](https://github.com/ncecere/open-mcp-portal/actions/runs/41128361331) passed all seven jobs each. [Smoke41123910056](https://github.com/ncecere/open-mcp-portal/actions/runs/41123910056) passed all five jobs/both CNIs. These pre-tag checks ran on a same-commit validation ref after main's GitHub run remained stuck with no jobs and both cancel APIs returned contradictory409s; they are not mislabeled main-triggered runs. The release notes retain the observed errors without claiming a known underlying cause or platform-wide outage.
-- [Upgrade/canary41123913727](https://github.com/ncecere/open-mcp-portal/actions/runs/41123913727): schema50 unchanged,148 rollout/156 rollback requests with zero failures, old key/session/OAuth access+refresh preserved; deliberate scratch breaking migration caught18/150 failures. [Tag upgrade41128361334](https://github.com/ncecere/open-mcp-portal/actions/runs/41128361334) passed; its canary is design-skipped after the exact-source manual proof. [Load41123917656](https://github.com/ncecere/open-mcp-portal/actions/runs/41123917656):16,992 requests with zero failures/check errors, p95≈184ms, shared60/120,12/100 connections; regression gate, not capacity/exact simultaneous-leadership proof.
-- [Native publication41128361363](https://github.com/ncecere/open-mcp-portal/actions/runs/41128361363) passed all four jobs. Independent30s verification checked exact tag/source/OIDC/workflow SHA/transparency, both image architectures, all15 checksum records/16 assets, canonical SPDX and both image SLSAv1 claims. All six genuine CLI signatures verified and all six binaries matched independent pinned-Go1.26.10 rebuilds byte-for-byte. Prior immutable releases remain unchanged; other-OS execution and CLI SLSA provenance are not claimed.
+- [Exact-source validation-ref CI41123880762](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41123880762) and [tag CI41128361331](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41128361331) passed all seven jobs each. [Smoke41123910056](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41123910056) passed all five jobs/both CNIs. These pre-tag checks ran on a same-commit validation ref after main's GitHub run remained stuck with no jobs and both cancel APIs returned contradictory409s; they are not mislabeled main-triggered runs. The release notes retain the observed errors without claiming a known underlying cause or platform-wide outage.
+- [Upgrade/canary41123913727](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41123913727): schema50 unchanged,148 rollout/156 rollback requests with zero failures, old key/session/OAuth access+refresh preserved; deliberate scratch breaking migration caught18/150 failures. [Tag upgrade41128361334](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41128361334) passed; its canary is design-skipped after the exact-source manual proof. [Load41123917656](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41123917656):16,992 requests with zero failures/check errors, p95≈184ms, shared60/120,12/100 connections; regression gate, not capacity/exact simultaneous-leadership proof.
+- [Native publication41128361363](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41128361363) passed all four jobs. Independent30s verification checked exact tag/source/OIDC/workflow SHA/transparency, both image architectures, all15 checksum records/16 assets, canonical SPDX and both image SLSAv1 claims. All six genuine CLI signatures verified and all six binaries matched independent pinned-Go1.26.10 rebuilds byte-for-byte. Prior immutable releases remain unchanged; other-OS execution and CLI SLSA provenance are not claimed.
 - The actual verified digest ran read-only UID65532/restricted authenticated DB/no owner URL or mounts. Its first application request reopened the source-created session and preserved all pre-publication membership roles/revisions and invite state before fresh writes. Fresh first-login acceptance, revoked/forced-expired refusal, repeat-role/revision preservation and exactly-once audit passed; four published Chromium156 states had zero violations/incompletes/overflow. Actual signed Linux CLI passed clean-home environment-only `servers:read` publisher-token whoami/list/0600 secret-free export, API not-found/exit6 and revoked-token auth/exit4; the token was revoked. No DB/key reset, real IdP, natural-expiry soak, full upstream CLI-write rerun or whole-product security/accessibility proof is claimed.
 
 See [release notes](releases/v0.10.1.md). Drain older serving replicas before relying on consistent sign-in locking. At that release, #36 remained unaccepted research with no SCIM implementation or migration51; the current request-epoch prerequisite is tracked above, not retroactively attributed to v0.10.1. The historical main-thread-only execution mode for that release is superseded by the newer bounded Boat/Codex authorization above.
 
-The v0.10.0 evidence/image-pin follow-up `36210cf` is complete: all seven CI jobs41052812091 and five Kubernetes jobs41052812085 passed. The original Release body was preserved with one verification footer, assets/tag/index unchanged. [#40 final confirmation](https://github.com/ncecere/open-mcp-portal/issues/40#issuecomment-6523174087), [#46 final confirmation](https://github.com/ncecere/open-mcp-portal/issues/46#issuecomment-6523174469).
+The v0.10.0 evidence/image-pin follow-up `36210cf` is complete: all seven CI jobs41052812091 and five Kubernetes jobs41052812085 passed. The original Release body was preserved with one verification footer, assets/tag/index unchanged. [#40 final confirmation](https://github.com/bitop-dev/open-mcp-portal/issues/40#issuecomment-6523174087), [#46 final confirmation](https://github.com/bitop-dev/open-mcp-portal/issues/46#issuecomment-6523174469).
 
 ## v0.10.0 (2026-10-30): governance and CLI, shipped and closed
 
@@ -86,16 +86,16 @@ All four complete mandatory-PostgreSQL suites passed at runtime snapshot `a2eaf6
 
 Final source/schema50 real-browser/runtime checks passed confirmation, role/stale/no-op guards, metadata omission, ceiling/retirement/overdue and transfer/ciphertext preservation. Fourteen desktop/mobile states had zero axe violations/overflow; the two open confirmation dialogs retain aria-hidden-focus/color-contrast incompletes (the other twelve have none). Actual published-v0.9.0/schema50 doctor/health/readiness/create/read/CAS-write preserved governance and sealed credentials. Migration preserved original task ciphertext/rows; an original-handle upstream check was interrupted by a lost disposable fake and is not credited. After an explicitly fresh fake generation, an actual-v0.9.0-created task reopened under v0.10.0 source with its authenticated root. Matching keys/databases were never regenerated/reset. **All exact-source main/tag CI, both-CNI smoke, upgrade/rollback/canary, load, native publication, independent image/six-CLI-artifact verification and actual published runtime gates passed.** See [release notes](releases/v0.10.0.md).
 
-- Immutable source `875ef01caf94254882d5d08b23c6fb7924594043`, annotated tag object `1b86ddd5d435502c9f9d18644d1eadc57a594c42`; [v0.10.0](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.10.0), published2026-10-30T11:26:45Z.
+- Immutable source `875ef01caf94254882d5d08b23c6fb7924594043`, annotated tag object `1b86ddd5d435502c9f9d18644d1eadc57a594c42`; [v0.10.0](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.10.0), published2026-10-30T11:26:45Z.
 - Verified index `ghcr.io/ncecere/open-mcp-portal@sha256:b6060f98b8efc256f76ecae23a0174eaa95de5116c4ba41687f7d7b37785bf13`.
-- [Main CI41042581972](https://github.com/ncecere/open-mcp-portal/actions/runs/41042581972) and [tag CI41047432637](https://github.com/ncecere/open-mcp-portal/actions/runs/41047432637): all seven jobs each. [Smoke41042581950](https://github.com/ncecere/open-mcp-portal/actions/runs/41042581950): all five jobs, including kindnet/Calico ingress/TLS/OIDC and restore.
-- [Upgrade/canary41044217298](https://github.com/ncecere/open-mcp-portal/actions/runs/41044217298): actual v0.9.0/schema48→50;144 rollout/148 rollback requests, zero failures, keys/sessions/OAuth preserved. The deliberate scratch breaking migration correctly failed21/146. An earlier manual dispatch omitted the optional canary; it was not credited as complete and the explicit two-job dispatch passed. [Tag upgrade41047432359](https://github.com/ncecere/open-mcp-portal/actions/runs/41047432359) also passed; tag runs skip the separately proven manual canary by design.
-- [Load41042673557](https://github.com/ncecere/open-mcp-portal/actions/runs/41042673557):17,113 requests, zero failures/check errors, p95≈173ms, shared60/120,12/100 connections. Loose regression gate, not a capacity benchmark. Governance's latest-run leader gauge is not a simultaneous exactly-one assertion.
-- [Native publication41047432537](https://github.com/ncecere/open-mcp-portal/actions/runs/41047432537) passed both architecture builds/scans, index signing and release. Independent34s verification checked exact source/ref, both image architectures, tag-specific OIDC identity/issuer/workflow SHA/transparency, all15 checksums, canonical SPDX and both SLSAv1 claims. All six genuine CLI binaries/bundles verified and matched independent pinned-Go1.26.10 rebuilds byte-for-byte; Linux execution passed. Other-OS execution and CLI SLSA provenance are not claimed. Prior immutable releases remain unchanged.
+- [Main CI41042581972](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41042581972) and [tag CI41047432637](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41047432637): all seven jobs each. [Smoke41042581950](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41042581950): all five jobs, including kindnet/Calico ingress/TLS/OIDC and restore.
+- [Upgrade/canary41044217298](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41044217298): actual v0.9.0/schema48→50;144 rollout/148 rollback requests, zero failures, keys/sessions/OAuth preserved. The deliberate scratch breaking migration correctly failed21/146. An earlier manual dispatch omitted the optional canary; it was not credited as complete and the explicit two-job dispatch passed. [Tag upgrade41047432359](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41047432359) also passed; tag runs skip the separately proven manual canary by design.
+- [Load41042673557](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41042673557):17,113 requests, zero failures/check errors, p95≈173ms, shared60/120,12/100 connections. Loose regression gate, not a capacity benchmark. Governance's latest-run leader gauge is not a simultaneous exactly-one assertion.
+- [Native publication41047432537](https://github.com/bitop-dev/open-mcp-portal/actions/runs/41047432537) passed both architecture builds/scans, index signing and release. Independent34s verification checked exact source/ref, both image architectures, tag-specific OIDC identity/issuer/workflow SHA/transparency, all15 checksums, canonical SPDX and both SLSAv1 claims. All six genuine CLI binaries/bundles verified and matched independent pinned-Go1.26.10 rebuilds byte-for-byte; Linux execution passed. Other-OS execution and CLI SLSA provenance are not claimed. Prior immutable releases remain unchanged.
 - The actual published digest ran read-only as UID65532, restricted authenticated runtime, no owner/migration URL or mounts. It first reopened a pre-publication task with its original authenticated root and preserved all existing credential IDs/ciphertext and the earlier human confirmation timestamp/revision. Fresh published-label confirmation and full governance/transfer/ceiling/retirement browser flows passed:14 states, zero violations/overflow, with the same two dialog incompletes retained. Actual signed Linux CLI passed clean-home token-only whoami/register/test/refresh/publish,0600 export/unchanged plan, API error code/exit6 and automation-token audit. Approval-required publication remained pending; no token approval/ownership/confirmation was invented.
-- [#40 scoped acceptance](https://github.com/ncecere/open-mcp-portal/issues/40#issuecomment-6522095282) and [#46 scoped acceptance](https://github.com/ncecere/open-mcp-portal/issues/46#issuecomment-6522095757) close both issues. The evidence/example-pin follow-up is separate from the immutable source; verify its exact-head CI in Actions. It does not move the release tag.
+- [#40 scoped acceptance](https://github.com/bitop-dev/open-mcp-portal/issues/40#issuecomment-6522095282) and [#46 scoped acceptance](https://github.com/bitop-dev/open-mcp-portal/issues/46#issuecomment-6522095757) close both issues. The evidence/example-pin follow-up is separate from the immutable source; verify its exact-head CI in Actions. It does not move the release tag.
 
-The v0.9.0 evidence/image-pin follow-up `bcfb5e7` is complete: all seven CI jobs40998064377 and five Kubernetes jobs40998064220 passed. [Final confirmation](https://github.com/ncecere/open-mcp-portal/issues/35#issuecomment-6514713744). After #40/#46 closure, 24 issues remain (16 development, eight real-world). SCIM remains an unaccepted design draft, with no code or DDL.
+The v0.9.0 evidence/image-pin follow-up `bcfb5e7` is complete: all seven CI jobs40998064377 and five Kubernetes jobs40998064220 passed. [Final confirmation](https://github.com/bitop-dev/open-mcp-portal/issues/35#issuecomment-6514713744). After #40/#46 closure, 24 issues remain (16 development, eight real-world). SCIM remains an unaccepted design draft, with no code or DDL.
 
 ## v0.9.0 (2026-10-30): #35 first stage, #43 release gates, #52 design
 
@@ -140,30 +140,30 @@ SQL, migrations, generated contracts, web or deployment code.
 
 The release is now **published and independently verified**:
 
-- Immutable source/tag: `f829b93bd90b2ea1536b9c997978a8f8affd737b`, [v0.9.0](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.9.0).
+- Immutable source/tag: `f829b93bd90b2ea1536b9c997978a8f8affd737b`, [v0.9.0](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.9.0).
 - Verified index: `ghcr.io/ncecere/open-mcp-portal@sha256:8a620e21c84786b9d8f6c326c19003a118456f17c322898174f008122f46f115`.
-- [Main CI40990984724](https://github.com/ncecere/open-mcp-portal/actions/runs/40990984724): all seven jobs passed.
-- [Kubernetes smoke40990984804](https://github.com/ncecere/open-mcp-portal/actions/runs/40990984804): base and ingress/TLS/OIDC on both CNIs, plus restore, all passed.
-- [Upgrade/canary40991091656](https://github.com/ncecere/open-mcp-portal/actions/runs/40991091656): actual v0.8.0/schema47 to candidate/schema48, 152 rollout and 146 rollback requests with zero failures, retaining old keys/sessions/OAuth grants. The scratch breaking-migration canary correctly failed 23 of 144 requests; its failure is the gate's expected negative control, not a passing broken rollout.
-- [Load40991094668](https://github.com/ncecere/open-mcp-portal/actions/runs/40991094668): 12,779 requests, zero failed requests/checks, p95 289ms; the shared limit admitted 60 of 120 requests. Peak database connections 13 of 100. This is a loose regression gate, not a capacity benchmark; leader gauges still mean latest-run leadership, not exact simultaneous leader counts.
-- [Native publication40993956632](https://github.com/ncecere/open-mcp-portal/actions/runs/40993956632) passed; release published 2026-10-30T02:53:33Z. Independent verification passed in18s: exact source/tag/registry digest, exactly amd64/arm64, tag-specific OIDC workflow identity/issuer/source SHA and transparency proof, all asset checksums, canonical SPDX equality with registry attestations and both SLSAv1 source/ref/version/build claims. Prior v0.8.0/v0.7.0/v0.6.0/v0.5.1 source/image tags remain unchanged. Read-only UID65532/network-none version: `open-mcp-portal 0.9.0 (f829b93bd90b)`.
+- [Main CI40990984724](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40990984724): all seven jobs passed.
+- [Kubernetes smoke40990984804](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40990984804): base and ingress/TLS/OIDC on both CNIs, plus restore, all passed.
+- [Upgrade/canary40991091656](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40991091656): actual v0.8.0/schema47 to candidate/schema48, 152 rollout and 146 rollback requests with zero failures, retaining old keys/sessions/OAuth grants. The scratch breaking-migration canary correctly failed 23 of 144 requests; its failure is the gate's expected negative control, not a passing broken rollout.
+- [Load40991094668](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40991094668): 12,779 requests, zero failed requests/checks, p95 289ms; the shared limit admitted 60 of 120 requests. Peak database connections 13 of 100. This is a loose regression gate, not a capacity benchmark; leader gauges still mean latest-run leadership, not exact simultaneous leader counts.
+- [Native publication40993956632](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40993956632) passed; release published 2026-10-30T02:53:33Z. Independent verification passed in18s: exact source/tag/registry digest, exactly amd64/arm64, tag-specific OIDC workflow identity/issuer/source SHA and transparency proof, all asset checksums, canonical SPDX equality with registry attestations and both SLSAv1 source/ref/version/build claims. Prior v0.8.0/v0.7.0/v0.6.0/v0.5.1 source/image tags remain unchanged. Read-only UID65532/network-none version: `open-mcp-portal 0.9.0 (f829b93bd90b)`.
 - The **actual published digest** passed doctor and real HTTP/Chromium156 task smoke in13s as read-only UID65532, authenticated restricted runtime, no owner/migration URL or mounts. It first reopened a real authenticated handle sealed before publication, then repeated discovery/declaration/root-isolation/poll/input-single-use/completion/cancel/ID-routing/redaction checks. All six published desktop/390px states had zero violations/overflow; **published editor-mobile contrast remains incomplete**, as in the source run. No real Tasks client/server, production deployment, natural-expiry soak or independent whole-product security/accessibility acceptance is implied.
 
-[Tag CI40993956605](https://github.com/ncecere/open-mcp-portal/actions/runs/40993956605) passed all seven
-jobs, and [tag upgrade40993956611](https://github.com/ncecere/open-mcp-portal/actions/runs/40993956611)
-passed. **[#35 is closed with scoped acceptance](https://github.com/ncecere/open-mcp-portal/issues/35#issuecomment-6514201092)**.
-The v0.9.0 evidence/pin follow-up `bcfb5e7` passed local checks, all seven CI jobs40998064377 and five Kubernetes jobs40998064220; [final confirmation](https://github.com/ncecere/open-mcp-portal/issues/35#issuecomment-6514713744). That follow-up pinned the independently verified index. A later candidate's zero digest is deliberately not deployable until its own publication is verified.
+[Tag CI40993956605](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40993956605) passed all seven
+jobs, and [tag upgrade40993956611](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40993956611)
+passed. **[#35 is closed with scoped acceptance](https://github.com/bitop-dev/open-mcp-portal/issues/35#issuecomment-6514201092)**.
+The v0.9.0 evidence/pin follow-up `bcfb5e7` passed local checks, all seven CI jobs40998064377 and five Kubernetes jobs40998064220; [final confirmation](https://github.com/bitop-dev/open-mcp-portal/issues/35#issuecomment-6514713744). That follow-up pinned the independently verified index. A later candidate's zero digest is deliberately not deployable until its own publication is verified.
 Release tags are immutable. See [releases/v0.9.0.md](releases/v0.9.0.md).
 
 ### History: #35 development notes
 
 The v0.8.0 evidence/pin follow-up `3a2183ce763da08e0e0183ec8b0572a1c947f21e` passed all seven
-[main CI jobs40895243972](https://github.com/ncecere/open-mcp-portal/actions/runs/40895243972) and both
-[smoke CNIs40895244112](https://github.com/ncecere/open-mcp-portal/actions/runs/40895244112).
-[Final confirmation](https://github.com/ncecere/open-mcp-portal/issues/33#issuecomment-6500631495) records it.
+[main CI jobs40895243972](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40895243972) and both
+[smoke CNIs40895244112](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40895244112).
+[Final confirmation](https://github.com/bitop-dev/open-mcp-portal/issues/33#issuecomment-6500631495) records it.
 
 The official released 2026-07-28 Tasks spec/Final SEP/schema were confirmed and pinned before design;
-[preflight](https://github.com/ncecere/open-mcp-portal/issues/35#issuecomment-6500904668) resolves declaration,
+[preflight](https://github.com/bitop-dev/open-mcp-portal/issues/35#issuecomment-6500904668) resolves declaration,
 flat result, ack-only mutation and routing/error semantics. Decision86/[design](mcp-tasks.md) retain current
 exact-call approvals: ordinary ungoverned modern tools only, no task negotiation for governed/NoReplay calls,
 no automatic retry/failover, original principal/credential/definition/curation/origin binding, fresh current
@@ -241,14 +241,14 @@ per-package budget. The normal `make test` target now uses that same budget, rem
 assertions. No runtime/generated SQL/API code changed after the fully validated snapshot. Final versioned-
 tree endpoint/relocation/contract races in both role modes plus lint/build/Python checks also passed in103s.
 
-**All release gates passed; [#33 is closed](https://github.com/ncecere/open-mcp-portal/issues/33#issuecomment-6499585660).**
+**All release gates passed; [#33 is closed](https://github.com/bitop-dev/open-mcp-portal/issues/33#issuecomment-6499585660).**
 
 - Immutable source/tag: `c36ed3c6bbb8765004d243d1fc0bb37a8f80d106`.
 - Verified image: `ghcr.io/ncecere/open-mcp-portal@sha256:f73129a94cfdc8cc2badc6b2f1e21b74bd0bbc1fd6144afbb50f1986c592c960`.
-- [Main CI40884371482](https://github.com/ncecere/open-mcp-portal/actions/runs/40884371482) and
-  [tag CI40888211908](https://github.com/ncecere/open-mcp-portal/actions/runs/40888211908): all seven jobs passed.
-- [kindnet/Calico smoke40884371510](https://github.com/ncecere/open-mcp-portal/actions/runs/40884371510): both passed at that source.
-- [Native publication40888211919](https://github.com/ncecere/open-mcp-portal/actions/runs/40888211919): native
+- [Main CI40884371482](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40884371482) and
+  [tag CI40888211908](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40888211908): all seven jobs passed.
+- [kindnet/Calico smoke40884371510](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40884371510): both passed at that source.
+- [Native publication40888211919](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40888211919): native
   amd64/arm64 builds/scans/runtime checks, index publication/signing and release passed; published14:10:49Z.
 - Independent verification passed in19s: immutable source/registry tag/digest, exactly two architectures,
   strict tag-specific OIDC workflow identity/issuer/source SHA/transparency proof, checksums, canonical SPDX
@@ -296,17 +296,17 @@ compatibility, **not new quota/concurrency/retry/breaker enforcement by the old 
 After the mechanical v0.7.0 version change, regenerated/freshness checks, both-role required-DB focused
 races/advisory checks (88 seconds) and the complete 848-test web/build/deployment gate (524 seconds) passed
 again. Production logic matches the four-suite validated snapshot apart from version metadata.
-[First-stage acceptance](https://github.com/ncecere/open-mcp-portal/issues/33#issuecomment-6493836494) records the
+[First-stage acceptance](https://github.com/bitop-dev/open-mcp-portal/issues/33#issuecomment-6493836494) records the
 first-stage evidence: the first three criteria were checked; failover stayed unchecked and #33 open until v0.8.0.
 Immutable source/tag: `289b5aedad462a1ae37ea3de9a82987eca6829b1`,
-[published release](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.7.0).
+[published release](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.7.0).
 Verified image: `ghcr.io/ncecere/open-mcp-portal@sha256:a377ef8d7b8303780eb1ffbd1b11a0358954532c771705dc3e56d94650cc3ed6`.
 
-- [Main CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40849249914) and
-  [tag CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40851526772) passed all seven jobs,
+- [Main CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40849249914) and
+  [tag CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40851526772) passed all seven jobs,
   including both complete mandatory-PostgreSQL race role modes. Both
-  [kindnet/Calico smoke jobs](https://github.com/ncecere/open-mcp-portal/actions/runs/40849249789) passed.
-- [Native amd64/arm64 builds, scans, runtime checks, signing and publication](https://github.com/ncecere/open-mcp-portal/actions/runs/40851527305)
+  [kindnet/Calico smoke jobs](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40849249789) passed.
+- [Native amd64/arm64 builds, scans, runtime checks, signing and publication](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40851527305)
   passed. Independent verification checked tag/digest equality, exactly two architectures, strict tag-specific
   GitHub OIDC identity/issuer/workflow SHA and transparency proof, every asset checksum, canonical SPDX equality
   with registry attestations and both SLSAv1 source/version claims. The actual AMD64 image reports
@@ -323,24 +323,24 @@ Verified image: `ghcr.io/ncecere/open-mcp-portal@sha256:a377ef8d7b8303780eb1ffbd
   security review is claimed. The example overlay pins the independently verified digest above.
 
 The evidence/image-pin follow-up `b22081e9270f002f788b92a385c0f68b041177c2` passed all seven
-[main CI jobs](https://github.com/ncecere/open-mcp-portal/actions/runs/40855403928) and both
-[smoke CNIs](https://github.com/ncecere/open-mcp-portal/actions/runs/40855403905). These are separate from
-the immutable source checks above; [final confirmation](https://github.com/ncecere/open-mcp-portal/issues/33#issuecomment-6494386547)
+[main CI jobs](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40855403928) and both
+[smoke CNIs](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40855403905). These are separate from
+the immutable source checks above; [final confirmation](https://github.com/bitop-dev/open-mcp-portal/issues/33#issuecomment-6494386547)
 records that follow-up's completion. **At v0.7.0, #33 remained open for failover** with 26 open issues
 (18 feature/operations/design, eight real-world verification); v0.8.0 above subsequently closed it. v1.0.0
 has not been cut.
 
 ## v0.6.0 (2026-10-29): gateway access requests
 
-#32 is [closed with acceptance evidence](https://github.com/ncecere/open-mcp-portal/issues/32#issuecomment-6489315403).
-Immutable source: `e613722fceac90de5e17bcf1df19e5c678ca81d9`, [published release](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.6.0).
+#32 is [closed with acceptance evidence](https://github.com/bitop-dev/open-mcp-portal/issues/32#issuecomment-6489315403).
+Immutable source: `e613722fceac90de5e17bcf1df19e5c678ca81d9`, [published release](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.6.0).
 Verified multiarchitecture image: `ghcr.io/ncecere/open-mcp-portal@sha256:515311b77b6f042367bf7154bcac46f4e7f8a26a5443ca9aff4516fa28a350f7`.
 
-- [Main CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40822321446) and
-  [immutable tag CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40824289252) passed every job,
+- [Main CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40822321446) and
+  [immutable tag CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40824289252) passed every job,
   including mandatory PostgreSQL races with actual legacy and authenticated split-role logins.
-- Both [kindnet/Calico smoke jobs](https://github.com/ncecere/open-mcp-portal/actions/runs/40822321606) passed.
-- [Native amd64/arm64 builds, scans, runtime checks, signing and release](https://github.com/ncecere/open-mcp-portal/actions/runs/40824289277) passed.
+- Both [kindnet/Calico smoke jobs](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40822321606) passed.
+- [Native amd64/arm64 builds, scans, runtime checks, signing and release](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40824289277) passed.
   Outside that workflow, verified public tag/digest equality, exactly those two platforms, tag-specific
   GitHub OIDC identity and workflow SHA, certificate/transparency proof, every asset checksum, canonical
   SPDX equality to registry attestations and both provenance source/version claims. The published AMD64
@@ -360,8 +360,8 @@ Verified multiarchitecture image: `ghcr.io/ncecere/open-mcp-portal@sha256:515311
   services were not modified. No production deployment or real IDE/provider/channel/pilot acceptance is implied.
 
 The publication-evidence/image-pin follow-up `be9719831e787514ca611745258bacfa6503583f` passed
-[main CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40827746482) and both
-[smoke CNIs](https://github.com/ncecere/open-mcp-portal/actions/runs/40827746404); these are separate from
+[main CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40827746482) and both
+[smoke CNIs](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40827746404); these are separate from
 the already-green immutable release-source checks. #33 and the remaining ordered backlog are not implemented by #32.
 At v0.6.0 there were **26 open issues: 18 feature/operations/design and eight real-world verification**;
 v0.8.0 subsequently closed #33. v1.0.0 is not cut.
@@ -370,9 +370,9 @@ v0.8.0 subsequently closed #33. v1.0.0 is not cut.
 
 The fresh-machine checkout was clean at handoff commit `4a5e4c4d26b68ef7232a247a53c0c3bb38b3b2bc`;
 fetch confirmed it equals `origin/main`. The local and remote immutable `v0.5.1` tag still resolve to
-`10753fec4610cb290454cb2767bdaebdf51120ae`. Final [main CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40802200660)
-and [tag CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40801468105) subsequently **both passed**, including
-both complete database-role race suites. Final [kindnet/Calico smoke](https://github.com/ncecere/open-mcp-portal/actions/runs/40802200599)
+`10753fec4610cb290454cb2767bdaebdf51120ae`. Final [main CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40802200660)
+and [tag CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40801468105) subsequently **both passed**, including
+both complete database-role race suites. Final [kindnet/Calico smoke](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40802200599)
 and release publication also passed. No tag was moved or check skipped.
 
 Fresh-machine Go 1.26.10/sqlc 1.31.1, Node 22, Docker/Compose, Python and GCC are available. Dependency
@@ -423,7 +423,7 @@ Real-client/provider/channel/pilot and independent whole-product review issues r
 The final handoff CI exposed a shared-refresh concurrency hang, independently reproduced with an actual
 one-connection runtime pool. The reviewed fix and test are merged into main, tagged immutably at
 `10753fec4610cb290454cb2767bdaebdf51120ae` and
-[published on GitHub](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.5.1).
+[published on GitHub](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.5.1).
 Narrow transaction-scoped endpoint reads, checked address-policy failures, whole-exchange deadlines and
 explicit cancel/drain remove the nested pool acquisition before transaction SQL resumes. Row-lock
 serialization, live linked-provider/post-refresh authority checks and commit-before-cache publication remain.
@@ -442,9 +442,9 @@ Verification:
 - Generation, lint/build, freshness, Kubernetes validation, actionlint, four smoke-helper tests and all web
   gates passed (**836 tests**). npm audit reports zero vulnerabilities; CI-pinned govulncheck reports zero
   reachable vulnerabilities (two module-only advisories). No new dependency was added.
-- [Main CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40799601862), both
-  [kindnet/Calico smoke jobs](https://github.com/ncecere/open-mcp-portal/actions/runs/40799601853), and
-  [native multiarchitecture image build/scan/sign/publication](https://github.com/ncecere/open-mcp-portal/actions/runs/40801468165)
+- [Main CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40799601862), both
+  [kindnet/Calico smoke jobs](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40799601853), and
+  [native multiarchitecture image build/scan/sign/publication](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40801468165)
   passed at the release commit.
 - Independently verified the tag/index digest, exactly linux/amd64 and linux/arm64, tag-specific GitHub OIDC
   cosign identity/certificate/transparency proof, all asset checksums and equality of both SPDX assets with
@@ -460,9 +460,9 @@ only record release evidence, the verified image pin and the agent/machine hando
 
 ## v0.5.0 (2026-10-28): exact-call approvals
 
-#31 is shipped and closed with [acceptance evidence](https://github.com/ncecere/open-mcp-portal/issues/31#issuecomment-6484059268).
+#31 is shipped and closed with [acceptance evidence](https://github.com/bitop-dev/open-mcp-portal/issues/31#issuecomment-6484059268).
 The immutable annotated tag points to `01cd127f888727b5b60897be7a059f2acd4da4f6`; the release is
-[published on GitHub](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.5.0).
+[published on GitHub](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.5.0).
 Implementation is integrated, independently reviewed and validated. Migrations `00035`–`00042`
 provide exact-call requests/rules, nonblocking authority journaling, stable binding-key rotation and protected
 private-schema storage. Browser/session APIs, all three MCP client response shapes, single-use dispatch,
@@ -488,9 +488,9 @@ Verification evidence:
   queue/receipt/rules/editor pages have no horizontal overflow and axe reports zero violations/incomplete
   checks. Preview keyboard scrolling works. The desktop shortcut contrast is 7.30:1.
 
-[Main CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40788841938), both
-[kindnet/Calico smoke jobs](https://github.com/ncecere/open-mcp-portal/actions/runs/40788844565), and
-[native image build/scan/sign/publication](https://github.com/ncecere/open-mcp-portal/actions/runs/40791058998)
+[Main CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40788841938), both
+[kindnet/Calico smoke jobs](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40788844565), and
+[native image build/scan/sign/publication](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40791058998)
 passed at the release commit. Independently verified the exact tag/index digest, amd64+arm64 platforms,
 tag-specific GitHub OIDC cosign identity, trusted certificate and transparency-log inclusion. Asset checksums
 match and both SPDX assets equal the registry attestations. The published arm64 image runs as `65532:65532`,
@@ -514,7 +514,7 @@ The release tag is not moved; this is a CI-harness follow-up, not a runtime chan
 Shipped and closed: scopes (#29), curation (#30), shared service connections (#26), database-role separation
 (#44) and external-platform retirement (#68). Integrated on `integration/credential-policy`, fast-forwarded
 to main and tagged at `d6fe895c1aa732b2cdc6c6016b63ebd59c6710d3`; the release is
-[published on GitHub](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.4.0).
+[published on GitHub](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.4.0).
 [Release/upgrade notes](releases/v0.4.0.md) cover migrations `00029`–`00034` and mixed-version policy limits.
 The owner withdrew Pi Durable Platform/external-platform impersonation ([decision 81](decisions.md));
 #62/#63 are closed as **not planned**, not completed remediation or verification. Retirement disables
@@ -551,9 +551,9 @@ contrast item: manual conservative calculation gives **6.49:1**, above the 4.5:1
 These fake-server checks are not real-provider/IDE/pilot acceptance, a full mobile/all-page audit or a
 wall-clock refresh/expiry soak. No production deployment was performed.
 
-Final [main CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40735137564), both
-[kindnet/Calico smoke jobs](https://github.com/ncecere/open-mcp-portal/actions/runs/40735137539) and the
-[native image/release workflow](https://github.com/ncecere/open-mcp-portal/actions/runs/40737187805) passed.
+Final [main CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40735137564), both
+[kindnet/Calico smoke jobs](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40735137539) and the
+[native image/release workflow](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40737187805) passed.
 Verified the published tag and exact amd64/arm64 index, both SPDX SBOM checksums and digest asset. Cosign
 validated the tag-specific workflow identity, GitHub issuer, trusted certificate and transparency-log
 inclusion. The arm64 image ran as `65532:65532`, read-only with no network, and reported
@@ -570,7 +570,7 @@ checkout. Shipped and closed: **#28 owner-set tool classification** and independ
 The classification [design](tool-classification.md) records the trust boundary and migration `00027`;
 [session management](phase4-client-auth.md#browser-sessions-37-decision-76) uses migration `00028`.
 The combined implementation is committed as `9864b75`; the release is tagged at `8a10de3` and
-[published on GitHub](https://github.com/ncecere/open-mcp-portal/releases/tag/v0.3.3). No production deployment
+[published on GitHub](https://github.com/bitop-dev/open-mcp-portal/releases/tag/v0.3.3). No production deployment
 has been performed.
 
 Subagent implementation and independent code reviews found and fixed three regressions before finishing:
@@ -614,9 +614,9 @@ passed. Calico smoke then exposed an orphaned port-forward into a draining pod a
 PID, not `kubectl`, had been stopped. The helper now launches/reaps the real process and waits for the evicted
 pod to disappear. Four deterministic lifecycle tests reproduce the old failure and pass the fix.
 
-Final [CI](https://github.com/ncecere/open-mcp-portal/actions/runs/40697899296), both
-[kindnet/Calico smoke jobs](https://github.com/ncecere/open-mcp-portal/actions/runs/40697899038), and the
-[native multi-architecture image/release workflow](https://github.com/ncecere/open-mcp-portal/actions/runs/40699155000)
+Final [CI](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40697899296), both
+[kindnet/Calico smoke jobs](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40697899038), and the
+[native multi-architecture image/release workflow](https://github.com/bitop-dev/open-mcp-portal/actions/runs/40699155000)
 passed at `8a10de3`. The published index contains linux/amd64 and linux/arm64, with SBOMs and checksums.
 Cosign verification checked the tag-specific workflow identity, GitHub issuer, trusted certificate and
 transparency-log inclusion. The arm64 image ran read-only with no network and reported
@@ -646,7 +646,7 @@ Hardening (migrations `00018`, `00019`): see the [release notes](releases/v0.2.2
 
 ## v0.2.1 (2026-10-18)
 
-What is planned next, and what is still unverified, is the [roadmap](roadmap.md): 49 issues in five [milestones](https://github.com/ncecere/open-mcp-portal/milestones), each with its implementation plan.
+What is planned next, and what is still unverified, is the [roadmap](roadmap.md): 49 issues in five [milestones](https://github.com/bitop-dev/open-mcp-portal/milestones), each with its implementation plan.
 
 The cluster deployment (mcp.bitop.dev) runs v0.2.1, rolled out one replica at a time with no failed readiness probe.
 

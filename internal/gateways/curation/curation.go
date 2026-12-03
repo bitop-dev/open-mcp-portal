@@ -162,106 +162,125 @@ func Project(definition []byte, p *Policy) ([]byte, *Policy, error) {
 		def["description"], _ = json.Marshal(*p.DescriptionOverride)
 	}
 	if len(p.Constraints) > 0 {
-		schemaRaw := def["inputSchema"]
-		if len(schemaRaw) > MaxSchemaBytes {
-			return nil, nil, errors.New("input schema exceeds 256 KiB")
-		}
-		schema, err := object(schemaRaw)
+		schemaRaw, err := projectInputSchema(def["inputSchema"], p)
 		if err != nil {
-			return nil, nil, errSchema
+			return nil, nil, err
 		}
-		if !rootSupported(schema) {
-			return nil, nil, errSchema
-		}
-		props, err := object(schema["properties"])
-		if err != nil {
-			return nil, nil, errSchema
-		}
-		// An unconstrained property's reference/composition can still depend
-		// on a fixed property we remove (including via an absolute $ref).
-		// Check the entire property tree, not just the constrained nodes.
-		work := newWorkBudget()
-		compiled := make(map[string]*compiledSchema, len(props))
-		for name, raw := range props {
-			property, err := object(raw)
-			if err != nil {
-				return nil, nil, errSchema
-			}
-			c, ok := compileSchema(property, 0, work)
-			if !ok {
-				return nil, nil, errSchema
-			}
-			compiled[name] = c
-		}
-		required := []string{}
-		if r, ok := schema["required"]; ok && (string(r) == "null" || json.Unmarshal(r, &required) != nil) {
-			return nil, nil, errSchema
-		}
-		if !spend(&work.schema, len(required)) {
-			return nil, nil, errSchema
-		}
-		for arg, c := range p.Constraints {
-			original, ok := props[arg]
-			if !ok {
-				return nil, nil, fmt.Errorf("argument %s is not in the original schema", arg)
-			}
-			prop, err := object(original)
-			if err != nil {
-				return nil, nil, fmt.Errorf("argument %s has an unsupported schema", arg)
-			}
-			validator := compiled[arg]
-			if c.Fixed != nil {
-				v, err := parseValue(c.Fixed, work, true)
-				if err != nil || !validator.valid(v, work) {
-					return nil, nil, fmt.Errorf("argument %s fixed value does not satisfy the original schema", arg)
-				}
-				delete(props, arg)
-				next := []string{}
-				for _, r := range required {
-					if r != arg {
-						next = append(next, r)
-					}
-				}
-				required = next
-			} else {
-				next := []json.RawMessage{}
-				seen := map[string]bool{}
-				for _, v := range c.Allowed {
-					parsed, err := parseValue(v, work, true)
-					if err != nil {
-						return nil, nil, errSchema
-					}
-					key, ok := valueKey(parsed, work)
-					if !ok {
-						return nil, nil, errSchema
-					}
-					valid := validator.valid(parsed, work)
-					if work.validation < 0 || work.arithmetic < 0 {
-						return nil, nil, errSchema
-					}
-					if valid && !seen[key] {
-						next = append(next, v)
-						seen[key] = true
-					}
-				}
-				if len(next) == 0 {
-					return nil, nil, fmt.Errorf("argument %s allowed list has no values satisfying the original schema", arg)
-				}
-				c.Allowed = next
-				c.buildAllowedKeys()
-				p.Constraints[arg] = c
-				prop["enum"], _ = json.Marshal(next)
-				props[arg], _ = json.Marshal(prop)
-			}
-		}
-		schema["properties"], _ = json.Marshal(props)
-		if _, ok := schema["required"]; ok {
-			schema["required"], _ = json.Marshal(required)
-		}
-		def["inputSchema"], _ = json.Marshal(schema)
+		def["inputSchema"] = schemaRaw
 	}
 	out, err := json.Marshal(def)
 	return out, p, err
+}
+
+func projectInputSchema(schemaRaw json.RawMessage, p *Policy) (json.RawMessage, error) {
+	if len(schemaRaw) > MaxSchemaBytes {
+		return nil, errors.New("input schema exceeds 256 KiB")
+	}
+	schema, err := object(schemaRaw)
+	if err != nil || !rootSupported(schema) {
+		return nil, errSchema
+	}
+	props, err := object(schema["properties"])
+	if err != nil {
+		return nil, errSchema
+	}
+	// An unconstrained property's reference/composition can still depend
+	// on a fixed property we remove (including via an absolute $ref).
+	// Check the entire property tree, not just the constrained nodes.
+	work := newWorkBudget()
+	compiled := make(map[string]*compiledSchema, len(props))
+	for name, raw := range props {
+		property, err := object(raw)
+		if err != nil {
+			return nil, errSchema
+		}
+		c, ok := compileSchema(property, 0, work)
+		if !ok {
+			return nil, errSchema
+		}
+		compiled[name] = c
+	}
+	required := []string{}
+	if r, ok := schema["required"]; ok && (string(r) == "null" || json.Unmarshal(r, &required) != nil) {
+		return nil, errSchema
+	}
+	if !spend(&work.schema, len(required)) {
+		return nil, errSchema
+	}
+	for arg, c := range p.Constraints {
+		required, err = applyConstraint(arg, c, props, compiled, required, p, work)
+		if err != nil {
+			return nil, err
+		}
+	}
+	schema["properties"], _ = json.Marshal(props)
+	if _, ok := schema["required"]; ok {
+		schema["required"], _ = json.Marshal(required)
+	}
+	return json.Marshal(schema)
+}
+
+func applyConstraint(arg string, c Constraint, props map[string]json.RawMessage, compiled map[string]*compiledSchema, required []string, p *Policy, work *workBudget) ([]string, error) {
+	original, ok := props[arg]
+	if !ok {
+		return nil, fmt.Errorf("argument %s is not in the original schema", arg)
+	}
+	prop, err := object(original)
+	if err != nil {
+		return nil, fmt.Errorf("argument %s has an unsupported schema", arg)
+	}
+	validator := compiled[arg]
+	if c.Fixed != nil {
+		v, err := parseValue(c.Fixed, work, true)
+		if err != nil || !validator.valid(v, work) {
+			return nil, fmt.Errorf("argument %s fixed value does not satisfy the original schema", arg)
+		}
+		delete(props, arg)
+		next := make([]string, 0, len(required))
+		for _, r := range required {
+			if r != arg {
+				next = append(next, r)
+			}
+		}
+		return next, nil
+	}
+	next, err := filterAllowedValues(arg, c.Allowed, validator, work)
+	if err != nil {
+		return nil, err
+	}
+	c.Allowed = next
+	c.buildAllowedKeys()
+	p.Constraints[arg] = c
+	prop["enum"], _ = json.Marshal(next)
+	props[arg], _ = json.Marshal(prop)
+	return required, nil
+}
+
+func filterAllowedValues(arg string, allowed []json.RawMessage, validator *compiledSchema, work *workBudget) ([]json.RawMessage, error) {
+	next := make([]json.RawMessage, 0, len(allowed))
+	seen := make(map[string]bool, len(allowed))
+	for _, v := range allowed {
+		parsed, err := parseValue(v, work, true)
+		if err != nil {
+			return nil, errSchema
+		}
+		key, ok := valueKey(parsed, work)
+		if !ok {
+			return nil, errSchema
+		}
+		valid := validator.valid(parsed, work)
+		if work.validation < 0 || work.arithmetic < 0 {
+			return nil, errSchema
+		}
+		if valid && !seen[key] {
+			next = append(next, v)
+			seen[key] = true
+		}
+	}
+	if len(next) == 0 {
+		return nil, fmt.Errorf("argument %s allowed list has no values satisfying the original schema", arg)
+	}
+	return next, nil
 }
 
 // Merge enforces constraints before any consent or upstream operation. Fixed

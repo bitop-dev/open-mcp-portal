@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -469,25 +468,9 @@ func setSelection(ctx context.Context, q *dbgen.Queries, a authz.Actor, g dbgen.
 	for _, it := range before {
 		current[it.Capability.ID] = it
 	}
-	seen := map[uuid.UUID]bool{}
-	var added []uuid.UUID
-	for _, it := range items {
-		if seen[it.CapabilityID] {
-			return Selection{}, apperr.Invalid("duplicate_capability", "Each capability can be selected once")
-		}
-		seen[it.CapabilityID] = true
-		if it.MinRole != nil {
-			if g.OwnerKind != OwnerTeam {
-				return Selection{}, unprocessable("min_role_not_allowed", "Platform gateways have no minimum team role",
-					map[string]any{"capabilityIds": []uuid.UUID{it.CapabilityID}})
-			}
-			if !authz.ValidTeamRole(*it.MinRole) {
-				return Selection{}, apperr.Invalid("invalid_role", "minRole must be owner, admin, editor or member")
-			}
-		}
-		if _, ok := current[it.CapabilityID]; !ok {
-			added = append(added, it.CapabilityID)
-		}
+	added, err := validateSelectionItems(g, items, current)
+	if err != nil {
+		return Selection{}, err
 	}
 	names := map[uuid.UUID]string{}
 	kinds := map[uuid.UUID]string{}
@@ -496,40 +479,17 @@ func setSelection(ctx context.Context, q *dbgen.Queries, a authz.Actor, g dbgen.
 		names[id] = Exposed(it.Capability.Kind, it.Server.Slug, it.Capability.Name)
 	}
 	if len(added) > 0 {
-		offered, err := options(ctx, q, teamOf(g), OptionParams{}, added)
-		if err != nil {
+		if err := resolveAddedSelection(ctx, q, g, added, names, kinds); err != nil {
 			return Selection{}, err
-		}
-		ok := map[uuid.UUID]bool{}
-		for _, o := range offered {
-			ok[o.ID], names[o.ID], kinds[o.ID] = true, o.ExposedName, o.Kind
-		}
-		refused := []uuid.UUID{}
-		for _, id := range added {
-			if !ok[id] {
-				refused = append(refused, id)
-			}
-		}
-		if len(refused) > 0 {
-			return Selection{}, notSelectable(ctx, q, refused)
 		}
 	}
 	policies, err := prepareCurations(ctx, q, a, items, current, names)
 	if err != nil {
 		return Selection{}, err
 	}
-	exposed := map[string]string{}
-	keep := make([]uuid.UUID, 0, len(items))
-	for _, it := range items {
-		n := strings.ToLower(names[it.CapabilityID])
-		if previous, clash := exposed[n]; clash {
-			if previous == upstream.KindTool && kinds[it.CapabilityID] == upstream.KindTool {
-				return Selection{}, apperr.Conflict("name_taken", "Two selected tools expose the same name")
-			}
-			return Selection{}, unprocessable("name_clash", "Two selected capabilities expose the same name or URI", map[string]any{"exposedName": names[it.CapabilityID]})
-		}
-		exposed[n] = kinds[it.CapabilityID]
-		keep = append(keep, it.CapabilityID)
+	keep, err := checkExposedClashes(items, names, kinds)
+	if err != nil {
+		return Selection{}, err
 	}
 	if err := q.RemoveGatewayCapabilitiesExcept(ctx, dbgen.RemoveGatewayCapabilitiesExceptParams{GatewayID: g.ID, Keep: keep}); err != nil {
 		return Selection{}, err
