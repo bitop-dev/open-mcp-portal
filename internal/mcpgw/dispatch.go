@@ -40,7 +40,9 @@ func (rc *request) dispatch() {
 	case methodPromptsList:
 		rc.list(upstream.KindPrompt, "prompts")
 	case methodToolsCall:
-		rc.call(upstream.KindTool)
+		if rc.ensureApprovalEpoch() {
+			rc.call(upstream.KindTool)
+		}
 	case methodTasksGet, methodTasksUpdate, methodTasksCancel:
 		if !rc.modern || !rc.tasksEnabled() {
 			// Legacy clients never see tasks, and a portal without the task
@@ -50,7 +52,9 @@ func (rc *request) dispatch() {
 		}
 		rc.task()
 	case methodPromptsGet:
-		rc.call(upstream.KindPrompt)
+		if rc.ensureApprovalEpoch() {
+			rc.call(upstream.KindPrompt)
+		}
 	case methodResources, methodTemplates, methodRead:
 		has, err := rc.hasResources()
 		switch {
@@ -63,11 +67,29 @@ func (rc *request) dispatch() {
 		case rc.msg.Method == methodTemplates:
 			rc.list(upstream.KindResourceTemplate, "resourceTemplates")
 		default:
-			rc.read()
+			if rc.ensureApprovalEpoch() {
+				rc.read()
+			}
 		}
 	default:
 		rc.methodNotFound()
 	}
+}
+
+// ensureApprovalEpoch loads the current approval policy epoch for execution
+// methods after authentication so unauthenticated or read-only list/ping
+// requests do not query Postgres for approval context.
+func (rc *request) ensureApprovalEpoch() bool {
+	if rc.h.Approvals == nil || rc.approvalEpoch != 0 {
+		return true
+	}
+	epoch, err := rc.h.Approvals.Epoch(rc.r.Context())
+	if err != nil {
+		refuse(rc.w, http.StatusServiceUnavailable, "Approval policy is unavailable")
+		return false
+	}
+	rc.approvalEpoch = epoch
+	return true
 }
 
 // methodNotFound answers an unknown method: 200 as always, and 404 in the

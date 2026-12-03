@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -77,11 +78,8 @@ func Run(ctx context.Context, mode string, cfg config.Config, log *slog.Logger) 
 			return err
 		}
 		err = store.Migrate(ctx, owner, log, cfg.DBRuntimeRole)
-		if err == nil {
+		if err == nil && cfg.AuditMinRetentionDaysSet {
 			days := cfg.AuditMinRetentionDays
-			if days == 0 {
-				days = 30
-			}
 			if days < 30 || days > 3650 {
 				err = fmt.Errorf("AUDIT_MIN_RETENTION_DAYS must be 30 to 3650")
 			} else {
@@ -123,6 +121,13 @@ func Run(ctx context.Context, mode string, cfg config.Config, log *slog.Logger) 
 	if err != nil {
 		return err
 	}
+	defer func() {
+		fctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+		defer cancel()
+		if terr := stopTracing(fctx); terr != nil {
+			log.Warn("tracing: spans could not be flushed", "err", terr)
+		}
+	}()
 	health := httpapi.NewHealth(map[string]func(context.Context) error{"postgres": pool.Ping})
 	deps, err := NewDeps(cfg, pool, log)
 	if err != nil {
@@ -136,57 +141,69 @@ func Run(ctx context.Context, mode string, cfg config.Config, log *slog.Logger) 
 	if !deps.WebBuilt {
 		log.Warn("web UI not built; run `make web` before building")
 	}
-	srv := newHTTPServer(ctx, cfg.ListenAddr, httpapi.NewAPIHandler(deps))
-	loopCtx, stopLoops := context.WithCancel(ctx)
-	defer stopLoops()
-	go cleanupLoop(loopCtx, deps.Auth, deps.Providers, deps.Automation, deps.SCIM, log)
-	go deps.Notify.Loop(loopCtx)
-	go deps.Registry.HealthLoop(loopCtx, cfg.HealthCheckInterval, log)
-	go deps.Registry.GovernanceLoop(loopCtx, log)
-	go deps.Registry.ScanBackfillLoop(loopCtx)
-	go deps.Providers.RefreshLoop(loopCtx, cfg.ProviderRefreshInterval, log)
-	go deps.Identity.RotationLoop(loopCtx, log)
-	go deps.Retention.Loop(loopCtx)
+	var auditBox *secrets.Box
 	if cfg.AuditStreamEnabled {
-		box, err := secretBox(cfg)
+		auditBox, err = secretBox(cfg)
 		if err != nil {
 			return err
 		}
-		go (auditstream.Sealer{Pool: pool}).Loop(loopCtx, log, box)
-		go (&auditstream.Sender{Pool: pool, Box: box, Client: notify.NewWebhookClient(cfg.AuditStreamAllowedNetworks, log)}).Loop(loopCtx, log)
 	}
-	go deps.Usage.Loop(loopCtx)
-	go rateCounterLoop(loopCtx, deps.RateStore, log)
-	servers := []*http.Server{srv}
+	var metricsLn net.Listener
+	var msrv *http.Server
 	if cfg.MetricsAddr != "" {
+		metricsLn, err = net.Listen("tcp", cfg.MetricsAddr)
+		if err != nil {
+			return fmt.Errorf("metrics listener: %w", err)
+		}
 		metrics := observability.NewMetrics(pool)
 		observability.SetMaxObjects(cfg.MetricsMaxObjects)
-		go metricsObjectsLoop(loopCtx, pool, log)
 		mux := http.NewServeMux()
 		mux.Handle("GET /metrics", metrics.Handler())
-		msrv := &http.Server{Addr: cfg.MetricsAddr, Handler: mux, ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout,
+		msrv = &http.Server{Addr: cfg.MetricsAddr, Handler: mux, ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout,
 			BaseContext: func(net.Listener) context.Context { return context.WithoutCancel(ctx) }}
+	}
+	srv := newHTTPServer(ctx, cfg.ListenAddr, httpapi.NewAPIHandler(deps))
+	loopCtx, stopLoops := context.WithCancel(ctx)
+	var loopWG sync.WaitGroup
+	goLoop := func(fn func()) {
+		loopWG.Add(1)
+		go func() {
+			defer loopWG.Done()
+			fn()
+		}()
+	}
+	goLoop(func() { cleanupLoop(loopCtx, deps.Auth, deps.Providers, deps.Automation, deps.SCIM, log) })
+	goLoop(func() { deps.Notify.Loop(loopCtx) })
+	goLoop(func() { deps.Registry.HealthLoop(loopCtx, cfg.HealthCheckInterval, log) })
+	goLoop(func() { deps.Registry.GovernanceLoop(loopCtx, log) })
+	goLoop(func() { deps.Registry.ScanBackfillLoop(loopCtx) })
+	goLoop(func() { deps.Providers.RefreshLoop(loopCtx, cfg.ProviderRefreshInterval, log) })
+	goLoop(func() { deps.Identity.RotationLoop(loopCtx, log) })
+	goLoop(func() { deps.Retention.Loop(loopCtx) })
+	if cfg.AuditStreamEnabled {
+		goLoop(func() { (auditstream.Sealer{Pool: pool}).Loop(loopCtx, log, auditBox) })
+		goLoop(func() {
+			(&auditstream.Sender{Pool: pool, Box: auditBox, Client: notify.NewWebhookClient(cfg.AuditStreamAllowedNetworks, log)}).Loop(loopCtx, log)
+		})
+	}
+	goLoop(func() { deps.Usage.Loop(loopCtx) })
+	goLoop(func() { rateCounterLoop(loopCtx, deps.RateStore, log) })
+	servers := []*http.Server{srv}
+	if msrv != nil {
+		goLoop(func() { metricsObjectsLoop(loopCtx, pool, log) })
 		servers = append(servers, msrv)
 		go func() {
-			log.Info("metrics listening", "addr", msrv.Addr)
-			if err := msrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Info("metrics listening", "addr", metricsLn.Addr().String())
+			if err := msrv.Serve(metricsLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				log.Error("metrics listener failed", "err", err)
 			}
 		}()
 	}
-	if err := serve(ctx, srv, log); err != nil {
-		return err
-	}
+	serveErr := serve(ctx, srv, log)
 	stopLoops()
-	err = shutdown(cfg, log, health, servers...)
-	// Spans of the requests just drained are flushed last, within the same
-	// bound as the drain.
-	fctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
-	defer cancel()
-	if terr := stopTracing(fctx); terr != nil {
-		log.Warn("tracing: spans could not be flushed", "err", terr)
-	}
-	return err
+	shutdownErr := shutdown(cfg, log, health, servers...)
+	waitLoops(&loopWG, cfg.ShutdownTimeout, log)
+	return errors.Join(serveErr, shutdownErr)
 }
 
 // startTracing turns tracing on when an OTLP endpoint is configured (serve
@@ -513,87 +530,4 @@ func secretBox(cfg config.Config) (*secrets.Box, error) {
 		previous = append(previous, prev)
 	}
 	return secrets.New(key, previous...)
-}
-
-// cleanupLoop deletes expired sessions and sign-in states, and expired
-// authorization states and consent links of delegated credentials. Deletes
-// are idempotent, so every replica may run it; no leader election is needed.
-func cleanupLoop(ctx context.Context, a *auth.Service, p *providers.Service, tokens *automation.Service, prov *scim.Service, log *slog.Logger) {
-	t := time.NewTicker(cleanupInterval)
-	defer t.Stop()
-	for {
-		sessions, logins, err := a.Cleanup(ctx)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			log.Warn("session cleanup failed", "err", err)
-		case sessions+logins > 0:
-			log.Debug("expired sessions deleted", "sessions", sessions, "loginStates", logins)
-		}
-		if n, err := p.Cleanup(ctx); err != nil && ctx.Err() == nil {
-			log.Warn("connect request cleanup failed", "err", err)
-		} else if n > 0 {
-			log.Debug("expired connect requests and states deleted", "count", n)
-		}
-		if n, err := tokens.Cleanup(ctx); err != nil && ctx.Err() == nil {
-			log.Warn("automation token clean-up failed", "err", err)
-		} else if n > 0 {
-			log.Debug("old automation tokens deleted", "count", n)
-		}
-		// Deprovisioning clean-up of deleted directory lives (decision 92):
-		// SKIP LOCKED claims, bounded passes; contention retries next tick.
-		if prov != nil {
-			if res, err := prov.Cleanup(ctx); err != nil && ctx.Err() == nil {
-				log.Warn("deprovisioning clean-up failed", "err", err)
-			} else if res.Completed+res.Incomplete > 0 {
-				log.Info("deprovisioning clean-up", "completed", res.Completed, "incomplete", res.Incomplete)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
-}
-
-// serve runs srv until ctx is cancelled or the server fails.
-func serve(ctx context.Context, srv *http.Server, log *slog.Logger) error {
-	serveErr := make(chan error, 1)
-	go func() {
-		log.Info("http listening", "addr", srv.Addr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr <- err
-		}
-		close(serveErr)
-	}()
-	select {
-	case err := <-serveErr:
-		if err != nil {
-			return fmt.Errorf("http server: %w", err)
-		}
-	case <-ctx.Done():
-	}
-	return nil
-}
-
-// shutdown drains traffic before stopping: readiness fails first so the load
-// balancer removes the pod, then in-flight requests get SHUTDOWN_TIMEOUT to
-// finish.
-func shutdown(cfg config.Config, log *slog.Logger, health *httpapi.Health, servers ...*http.Server) error {
-	log.Info("shutting down", "drain_delay", cfg.ShutdownDelay, "timeout", cfg.ShutdownTimeout)
-	health.SetDraining()
-	time.Sleep(cfg.ShutdownDelay)
-
-	ctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
-	defer cancel()
-	var errs []error
-	for _, srv := range servers {
-		if err := srv.Shutdown(ctx); err != nil {
-			errs = append(errs, fmt.Errorf("http shutdown (%s): %w", srv.Addr, err))
-		}
-	}
-	if len(errs) == 0 {
-		log.Info("shutdown complete")
-	}
-	return errors.Join(errs...)
 }

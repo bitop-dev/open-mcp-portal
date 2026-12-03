@@ -287,15 +287,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusForbidden, "Origin not allowed")
 		return
 	}
-	var approvalEpoch int64
-	if h.Approvals != nil {
-		var err error
-		approvalEpoch, err = h.Approvals.Epoch(r.Context())
-		if err != nil {
-			refuse(w, http.StatusServiceUnavailable, "Approval policy is unavailable")
-			return
-		}
-	}
 	authStart := time.Now()
 	principal, ok := h.authenticate(w, r, slug)
 	tr.authenticated(authStart, principal.kind, ok)
@@ -347,7 +338,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rc := &request{h: h, w: w, r: r, start: start, msg: msg, principal: principal, requestBytes: int64(len(body)),
-		modern: era.modern, clientCaps: era.caps, approvalEpoch: approvalEpoch}
+		modern: era.modern, clientCaps: era.caps}
 	if tr != nil {
 		tr.rc = rc
 	}

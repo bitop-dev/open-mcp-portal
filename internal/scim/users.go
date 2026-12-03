@@ -35,7 +35,7 @@ func (a userAttrs) validate() error {
 	switch {
 	case strings.TrimSpace(a.UserName) == "" || n > 256:
 		return badRequest("invalidValue", "userName is required (1-256 characters)")
-	case a.ExternalID != nil && (*a.ExternalID == "" || utf8.RuneCountInString(*a.ExternalID) > 512):
+	case a.ExternalID != nil && (*a.ExternalID == "" || utf8.RuneCountInString(*a.ExternalID) > 512 || !utf8.ValidString(*a.ExternalID) || strings.ContainsRune(*a.ExternalID, 0)):
 		return badRequest("invalidValue", "externalId must be 1-512 characters")
 	case utf8.RuneCountInString(a.DisplayName) > 256 || utf8.RuneCountInString(a.GivenName) > 256 || utf8.RuneCountInString(a.FamilyName) > 256:
 		return badRequest("invalidValue", "Names are limited to 256 characters")

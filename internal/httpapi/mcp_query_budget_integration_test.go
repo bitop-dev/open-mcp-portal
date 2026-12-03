@@ -15,9 +15,9 @@ import (
 // The fixture is the plain case: a personal API key, a modern-era client
 // and server, a static (no-auth) upstream, no approval rule, no capture.
 var mcpQueryBudgets = map[string]int{
-	"team/tools/list":     8,
+	"team/tools/list":     7,
 	"team/tools/call":     33,
-	"platform/tools/list": 7,
+	"platform/tools/list": 6,
 	"platform/tools/call": 31,
 }
 

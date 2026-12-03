@@ -286,22 +286,20 @@ func unicodeFind(s, key string, add func(string, string, int)) {
 	rs := []rune(s)
 	counts := map[string]int{}
 	isolate := 0
-	for i, r := range rs {
+	for i := 0; i < len(rs); i++ {
+		r := rs[i]
 		between := i > 0 && i+1 < len(rs) && ascii(rs[i-1]) && ascii(rs[i+1])
 		switch {
 		case r >= 0xe0000 && r <= 0xe007f:
 			// Ignore a complete emoji tag sequence after the black-flag base.
-			start := i
-			for start > 0 && rs[start-1] >= 0xe0000 && rs[start-1] <= 0xe007f {
-				start--
-			}
 			end := i
 			for end+1 < len(rs) && rs[end+1] >= 0xe0000 && rs[end+1] <= 0xe007f {
 				end++
 			}
-			if !(start > 0 && rs[start-1] == 0x1f3f4 && rs[end] == 0xe007f) {
-				counts["tag_chars"]++
+			if !(i > 0 && rs[i-1] == 0x1f3f4 && rs[end] == 0xe007f) {
+				counts["tag_chars"] += end - i + 1
 			}
+			i = end
 		case r >= 0x202a && r <= 0x202e:
 			counts["bidi_override"]++
 		case r >= 0x2066 && r <= 0x2068:
@@ -330,7 +328,7 @@ func unicodeFind(s, key string, add func(string, string, int)) {
 			} else if between {
 				add("invisible", "low", 1)
 			}
-		case r == 0x200b || r == 0x2060 || r == 0xfeff || r == 0xad || r == 0x180e || r == 0x34f:
+		case r == 0x200b || r == 0x2060 || r == 0xfeff || r == 0x180e || r == 0x34f:
 			if between || i > 1 && invisible(rs[i-1]) && invisible(rs[i-2]) {
 				counts["invisible"]++
 			}
@@ -352,13 +350,22 @@ func unicodeFind(s, key string, add func(string, string, int)) {
 	}
 }
 
+var secretPrefixes = []string{
+	"-----BEGIN ", "eyJ",
+	"omp_", "ompat_", "omprt_", "ompac_", "ompadm_", "omppub_", "ompscim_", "ompwhs_",
+	"omcp_", "omat_", "omrt_", "omac_",
+	"xox",
+	"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
+	"glpat-", "ya29.", "AIza", "AKIA", "ASIA", "://",
+}
+
 func secretCandidate(s string) bool {
-	lower := strings.ToLower(s)
-	for _, prefix := range []string{"-----BEGIN ", "eyJ", "om", "xox", "gh", "glpat-", "ya29.", "AIza", "AKIA", "ASIA", "://"} {
+	for _, prefix := range secretPrefixes {
 		if strings.Contains(s, prefix) {
 			return true
 		}
 	}
+	lower := strings.ToLower(s)
 	return strings.Contains(lower, "bearer") && (strings.Contains(lower, "authorization:") || possibleBearer(lower))
 }
 func phraseCandidate(id, s string) bool {
@@ -436,16 +443,25 @@ func possibleBearer(lower string) bool {
 			return false
 		}
 		lower = lower[i+6:]
-		if len(lower) == 0 || !unicode.IsSpace(rune(lower[0])) {
+		r, size := utf8.DecodeRuneInString(lower)
+		if size == 0 || !unicode.IsSpace(r) {
 			continue
 		}
-		start := 0
-		for start < len(lower) && unicode.IsSpace(rune(lower[start])) {
-			start++
+		start := size
+		for start < len(lower) {
+			r, size = utf8.DecodeRuneInString(lower[start:])
+			if !unicode.IsSpace(r) {
+				break
+			}
+			start += size
 		}
 		end := start
-		for end < len(lower) && !unicode.IsSpace(rune(lower[end])) {
-			end++
+		for end < len(lower) {
+			r, size = utf8.DecodeRuneInString(lower[end:])
+			if unicode.IsSpace(r) {
+				break
+			}
+			end += size
 			if end-start >= 20 {
 				return true
 			}

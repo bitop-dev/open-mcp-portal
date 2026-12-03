@@ -48,17 +48,20 @@ func (s *Service) Pass(ctx context.Context) (run Run, ran bool, err error) {
 	if state.RolledUpTo != nil {
 		watermark = state.RolledUpTo.Truncate(time.Hour).Add(-time.Hour)
 	}
-	for _, k := range Kinds {
-		n, err := s.purge(ctx, k.Kind, st.Periods[k.Kind], watermark)
+	// Purge payloads before their calls so ON DELETE CASCADE does not hide
+	// expired payloads from run.Deleted and metrics (#135).
+	purgeOrder := []string{CapturedPayloads, CallMetadata, AuditLog, UsageRollups}
+	for _, kind := range purgeOrder {
+		n, err := s.purge(ctx, kind, st.Periods[kind], watermark)
 		if n > 0 {
-			run.Deleted[k.Kind] = n
+			run.Deleted[kind] = n
 		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return run, true, ctx.Err()
 			}
-			run.Errors[k.Kind] = errorClass(err)
-			s.log.WarnContext(ctx, "retention: purge failed", "kind", k.Kind, "err", err)
+			run.Errors[kind] = errorClass(err)
+			s.log.WarnContext(ctx, "retention: purge failed", "kind", kind, "err", err)
 		}
 	}
 	for _, h := range s.Hooks {

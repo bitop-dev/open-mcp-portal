@@ -196,6 +196,10 @@ func (s *Service) narrowedToken(ctx context.Context, p dbgen.AuthProvider, c dbg
 			return nil
 		}
 		if tok.HasScope {
+			if !Covers(tok.Scopes, scopes) {
+				outcome = errReconsent
+				return nil
+			}
 			for _, got := range tok.Scopes {
 				if !slices.Contains(scopes, got) {
 					// Some providers add identity scopes (openid, profile) to

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -409,19 +410,30 @@ func parseMachineToken(status int, body []byte) (string, time.Duration, *Machine
 	}
 	ttl := machineDefaultLifetime
 	if raw, ok := m["expires_in"]; ok {
+		maxSecs := int64(machineMaxLifetime / time.Second)
 		var n json.Number
 		secs := int64(0)
 		if json.Unmarshal(raw, &n) == nil {
 			if v, err := n.Int64(); err == nil {
 				secs = v
-			} else if f, err := n.Float64(); err == nil {
-				secs = int64(f)
+			} else if f, err := n.Float64(); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+				if f >= float64(maxSecs) {
+					secs = maxSecs
+				} else if f > 0 {
+					secs = int64(f)
+				}
 			}
 		} else if s := str("expires_in"); s != "" {
-			secs, _ = strconv.ParseInt(s, 10, 64)
+			v, err := strconv.ParseInt(s, 10, 64)
+			if err == nil {
+				secs = v
+			} else if errors.Is(err, strconv.ErrRange) && !strings.HasPrefix(strings.TrimSpace(s), "-") {
+				secs = maxSecs
+			}
 		}
 		if secs > 0 {
-			ttl = min(time.Duration(secs)*time.Second, machineMaxLifetime)
+			secs = min(secs, maxSecs)
+			ttl = time.Duration(secs) * time.Second
 		}
 	}
 	return token, ttl, nil

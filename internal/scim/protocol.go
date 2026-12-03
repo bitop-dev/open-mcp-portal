@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -260,7 +261,7 @@ func pagination(r *http.Request) (listParams, error) {
 	q := r.URL.Query()
 	if v := q.Get("startIndex"); v != "" {
 		n, err := strconv.Atoi(v)
-		if err != nil {
+		if err != nil || n > math.MaxInt32 {
 			return p, badRequest("invalidValue", "startIndex must be an integer")
 		}
 		p.start = max(n, 1)

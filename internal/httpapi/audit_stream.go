@@ -1,14 +1,17 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
-	"errors"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/ncecere/open-mcp-portal/internal/apperr"
@@ -18,7 +21,6 @@ import (
 	"github.com/ncecere/open-mcp-portal/internal/httpx"
 	"github.com/ncecere/open-mcp-portal/internal/observability"
 	"github.com/ncecere/open-mcp-portal/internal/store/dbgen"
-	"regexp"
 )
 
 func (a *api) auditStreamRoutes() []route {
@@ -248,82 +250,108 @@ func (a *api) auditVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	first, err := auditstream.Read(r.Context(), tx, from, true)
-	if err == pgx.ErrNoRows {
-		httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": from})
-		return
-	}
+	envs, err := auditstream.ReadBatch(r.Context(), tx, from-1, int(to-from+1), to, true)
 	if err != nil {
 		httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": from})
 		return
 	}
-	anchor := from - 1
-	if first.Kind == "epoch_start" && first.EpochSummary != nil {
-		anchor = first.EpochSummary.PredecessorSeq
+	if len(envs) == 0 {
+		if a.closedByNextEpoch(r.Context(), tx, from, min(to, tip)) {
+			httpx.JSON(w, 200, map[string]any{"valid": true})
+			return
+		}
+		httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": from})
+		return
 	}
-	var prev [32]byte
-	if anchor == 0 {
-		prev = auditstream.Genesis(first.Stream)
-	} else {
-		var b []byte
-		err = tx.QueryRow(r.Context(), `SELECT chain_hash FROM omp_audit.chain WHERE seq=$1`, anchor).Scan(&b)
-		if err == pgx.ErrNoRows || (err == nil && len(b) != 32) {
+	first := envs[0]
+	anchor := from - 1
+	if first.Seq > from {
+		if !auditstream.Contiguous(anchor, first) && (first.Kind != "epoch_start" || first.EpochSummary == nil || first.EpochSummary.GapFrom == nil || first.EpochSummary.GapTo == nil || from < *first.EpochSummary.GapFrom || from > *first.EpochSummary.GapTo) {
 			httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": from})
 			return
 		}
-		if failed(w, r, err) {
-			return
-		}
-		copy(prev[:], b)
+		anchor = first.EpochSummary.PredecessorSeq
+	} else if first.Kind == "epoch_start" && first.EpochSummary != nil {
+		anchor = first.EpochSummary.PredecessorSeq
+	}
+	prev, ok, err := verifyAnchorHash(r.Context(), tx, anchor, first.Stream)
+	if failed(w, r, err) {
+		return
+	}
+	if !ok {
+		httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": from})
+		return
 	}
 	_, authorities, err := auditstream.CheckpointKeys(r.Context(), tx)
 	if failed(w, r, err) {
 		return
 	}
-	for n := from; n <= to; n++ {
-		env := first
-		var err error
-		if n != from {
-			env, err = auditstream.Read(r.Context(), tx, n, true)
-		}
-		if err == pgx.ErrNoRows {
-			var tip int64
-			if err = tx.QueryRow(r.Context(), `SELECT last_seq FROM omp_audit.state WHERE singleton`).Scan(&tip); err != nil {
-				streamFailure(w, r, err)
-				return
-			}
-			if n <= tip {
-				httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": n})
-				return
-			}
-			break
-		}
-		if err != nil {
-			httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": n})
+	prevSeq := anchor
+	for _, env := range envs {
+		if !auditstream.Contiguous(prevSeq, env) {
+			observability.AuditStreamIntegrity.WithLabelValues("chain_gap").Inc()
+			httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": prevSeq + 1})
 			return
 		}
-		ok := false
-		if env.Kind == "entry" {
-			ok, err = auditstream.VerifyEntry(env, prev)
-		} else {
-			ok = env.EpochSummary != nil
-		} // epoch verification implemented by canonical helper below
-		if env.Kind == "checkpoint" && env.Checkpoint != nil {
-			err = auditstream.VerifyCheckpoint(env, *env.Checkpoint, prev, authorities)
-			ok = err == nil
-		}
-		if env.Kind == "epoch_start" {
-			ok = auditstream.VerifyEpoch(env, prev)
-		}
-		if err != nil || !ok {
+		if !verifyAuditEnvelope(env, prev, authorities) {
 			observability.AuditStreamIntegrity.WithLabelValues("digest_mismatch").Inc()
-			httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": n})
+			httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": env.Seq})
 			return
 		}
 		b, _ := hex.DecodeString(env.Chain)
 		copy(prev[:], b)
+		prevSeq = env.Seq
+	}
+	expectedEnd := min(to, tip)
+	if prevSeq < expectedEnd && !a.closedByNextEpoch(r.Context(), tx, prevSeq+1, expectedEnd) {
+		observability.AuditStreamIntegrity.WithLabelValues("chain_gap").Inc()
+		httpx.JSON(w, 200, map[string]any{"valid": false, "first_bad_seq": prevSeq + 1})
+		return
 	}
 	httpx.JSON(w, 200, map[string]any{"valid": true})
+}
+
+func verifyAnchorHash(ctx context.Context, tx pgx.Tx, anchor int64, stream uuid.UUID) ([32]byte, bool, error) {
+	if anchor == 0 {
+		return auditstream.Genesis(stream), true, nil
+	}
+	var b []byte
+	err := tx.QueryRow(ctx, `SELECT chain_hash FROM omp_audit.chain WHERE seq=$1`, anchor).Scan(&b)
+	if err == pgx.ErrNoRows || (err == nil && len(b) != 32) {
+		return [32]byte{}, false, nil
+	}
+	if err != nil {
+		return [32]byte{}, false, err
+	}
+	var prev [32]byte
+	copy(prev[:], b)
+	return prev, true, nil
+}
+
+func verifyAuditEnvelope(env auditstream.Envelope, prev [32]byte, authorities map[auditstream.CheckpointKID]auditstream.CheckpointAuthority) bool {
+	switch env.Kind {
+	case "entry":
+		ok, err := auditstream.VerifyEntry(env, prev)
+		return err == nil && ok
+	case "checkpoint":
+		return env.Checkpoint != nil && auditstream.VerifyCheckpoint(env, *env.Checkpoint, prev, authorities) == nil
+	case "epoch_start":
+		return auditstream.VerifyEpoch(env, prev)
+	default:
+		return env.EpochSummary != nil
+	}
+}
+
+func (a *api) closedByNextEpoch(ctx context.Context, tx pgx.Tx, gapFrom, gapTo int64) bool {
+	var nextSeq int64
+	if err := tx.QueryRow(ctx, `SELECT seq FROM omp_audit.chain WHERE seq>$1 ORDER BY seq LIMIT 1`, gapTo).Scan(&nextSeq); err != nil {
+		return false
+	}
+	env, err := auditstream.Read(ctx, tx, nextSeq, false)
+	if err != nil || env.Kind != "epoch_start" || env.EpochSummary == nil || env.EpochSummary.GapFrom == nil || env.EpochSummary.GapTo == nil {
+		return false
+	}
+	return *env.EpochSummary.GapFrom <= gapFrom && *env.EpochSummary.GapTo >= gapTo
 }
 func (a *api) consumerAdmin(w http.ResponseWriter, r *http.Request) bool {
 	if a.actor(r).Kind == "automation_token" {

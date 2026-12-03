@@ -519,8 +519,17 @@ type cappedBody struct {
 }
 
 func (b *cappedBody) Read(p []byte) (int, error) {
-	if b.left <= 0 {
+	if b.left < 0 {
 		return 0, ErrResponseTooLarge
+	}
+	if b.left == 0 {
+		var extra [1]byte
+		n, err := b.ReadCloser.Read(extra[:])
+		if n > 0 {
+			b.left = -1
+			return 0, ErrResponseTooLarge
+		}
+		return 0, err
 	}
 	if int64(len(p)) > b.left {
 		p = p[:b.left+1] // one byte more tells a body that ends exactly at the limit from a longer one

@@ -50,6 +50,14 @@ func (s Sealer) rebase(ctx context.Context, resume *int64, hook func(string)) er
 		return fmt.Errorf("audit stream leader busy")
 	}
 	defer release()
+	// Acquire the read-only snapshot transaction before tx `a` takes
+	// LOCK public.audit_log IN SHARE MODE so concurrent writers waiting on
+	// `a` cannot exhaust s.Pool and deadlock `b`'s BeginTx (#134).
+	b, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return err
+	}
+	defer b.Rollback(ctx)
 	a, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -58,11 +66,6 @@ func (s Sealer) rebase(ctx context.Context, resume *int64, hook func(string)) er
 	if _, err = a.Exec(ctx, `LOCK public.audit_log IN SHARE MODE`); err != nil {
 		return err
 	}
-	b, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return err
-	}
-	defer b.Rollback(ctx)
 	// Force B's snapshot while A still holds the writer lock.
 	if _, err = b.Exec(ctx, `SELECT pg_current_snapshot()`); err != nil {
 		return err

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/ncecere/open-mcp-portal/internal/config"
+	"github.com/ncecere/open-mcp-portal/internal/store"
 	"github.com/ncecere/open-mcp-portal/internal/store/dbgen"
 )
 
@@ -322,7 +323,10 @@ func (s *Service) deliverEmail(ctx context.Context, row dbgen.NotificationOutbox
 	}
 	u, err := s.q.GetNotificationUser(ctx, row.UserID.UUID)
 	if err != nil {
-		return skipped
+		if errors.Is(store.NotFound(err), store.ErrNotFound) {
+			return skipped
+		}
+		return result{Class: ClassInternal}
 	}
 	if u.Status != "active" || !u.EmailVerified || u.Email == "" {
 		return skipped

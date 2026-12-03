@@ -85,7 +85,7 @@ func validGroupName(name string) error {
 }
 
 func validExternal(ext *string) error {
-	if ext != nil && (utf8.RuneCountInString(*ext) > 512 || !utf8.ValidString(*ext)) {
+	if ext != nil && (utf8.RuneCountInString(*ext) > 512 || !utf8.ValidString(*ext) || strings.ContainsRune(*ext, 0)) {
 		return badRequest("invalidValue", "externalId must be 1-512 characters")
 	}
 	return nil
