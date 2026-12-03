@@ -273,4 +273,16 @@ describe("Account › Notifications", () => {
     await u.type(await screen.findByRole("combobox"), "unread");
     expect(await screen.findByRole("option", { name: /Inbox/ })).toBeInTheDocument();
   });
+
+  it("renders human-readable labels for audit.sink_failing and audit.sink_recovered", async () => {
+    const items = [
+      ...preferences().items,
+      { event: "audit.sink_failing" as const, inApp: true, email: true, custom: false },
+      { event: "audit.sink_recovered" as const, inApp: true, email: false, custom: false },
+    ];
+    mockApi(prefRoutes(true, { "GET /v1/me/notification-preferences": () => preferences({ items }) }));
+    renderApp("/settings/notifications");
+    expect(await screen.findByText("An audit export sink is failing")).toBeInTheDocument();
+    expect(screen.getByText("An audit export sink recovered")).toBeInTheDocument();
+  });
 });

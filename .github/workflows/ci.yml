@@ -120,7 +120,7 @@ jobs:
       - name: Styling and size policies
         run: npm run check:styling && npm run check:size
       - name: Build
-        run: npm run build
+        run: npx --no-install vite build
 
   k8s:
     runs-on: ubuntu-latest

@@ -18,7 +18,7 @@ export function AdminScanningPage() {
   const catalog = useQuery({ queryKey: ["admin", "scanning", "rules"], queryFn: async () => unwrap(await api.GET("/v1/admin/scanning/rules")) });
   return <Stack gap={6} className={s.page}>
     <PageHeader title="Definition scanning" description="Local heuristics for stored capability definitions. Shadow mode only; nothing is blocked, redacted or rewritten." />
-    <p><a href={scanningDocs}>What scanning will not catch</a></p>
+    <p><a href={scanningDocs} target="_blank" rel="noopener noreferrer">What scanning will not catch</a></p>
     {settings.isPending && <p role="status">Loading scanning settings…</p>}
     <ErrorAlert error={settings.error} onRetry={() => void settings.refetch()} />
     {settings.data && <ScanningForm saved={settings.data} />}

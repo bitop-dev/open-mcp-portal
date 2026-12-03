@@ -3044,7 +3044,7 @@ export interface paths {
         get: operations["adminGetRetentionSettings"];
         /**
          * Change the platform retention periods (platform admins)
-         * @description Each listed kind is replaced; kinds not listed are kept. 422 invalid_period with details.kind and details.reason (out_of_range, duplicate). A shorter period deletes at the next run (every RETENTION_INTERVAL). Audited as settings.retention_update.
+         * @description Each listed kind is replaced; kinds not listed are kept. 422 invalid_period with details.kind and details.reason (out_of_range, duplicate, audit_interlock). A shorter period deletes at the next run (every RETENTION_INTERVAL). Audited as settings.retention_update.
          */
         put: operations["adminUpdateRetentionSettings"];
         post?: never;
@@ -3068,7 +3068,7 @@ export interface paths {
         get: operations["adminGetTeamRetention"];
         /**
          * Set or clear a team's retention overrides (platform admins); If-Match is the team's revision
-         * @description Each listed kind is replaced (days null inherits the platform period); kinds not listed are kept. Only call_metadata and captured_payloads can be overridden. 422 invalid_period with details.kind and details.reason (not_overridable, out_of_range, duplicate). Audited as team.retention_update.
+         * @description Each listed kind is replaced (days null inherits the platform period); kinds not listed are kept. Only call_metadata and captured_payloads can be overridden. 422 invalid_period with details.kind and details.reason (not_overridable, out_of_range, duplicate, audit_interlock). Audited as team.retention_update.
          */
         put: operations["adminUpdateTeamRetention"];
         post?: never;
@@ -7561,10 +7561,10 @@ export interface components {
             truncated: boolean;
         };
         /**
-         * @description server.review_due: a published server's re-review is overdue (its team's owners and admins and its named owner; once per due date). server.sunset_soon: a deprecated server stops being served within 14 days (its team and the owners of gateways that select it; once per sunset date). server.deprecated: a server that a gateway selects was deprecated (that gateway's owners; once per gateway and deprecation). These three are in-app and email only, never webhooks. server.unhealthy: 3 failed checks in a row, once per incident, a reminder every 24 hours while it lasts. server.recovered. capability.changed: a published server's definition changed or grew and is held back. publish.requested: a server entered review (platform admins). publish.decided: approved or rejected (team owners and admins). connection.needs_reconsent: a person's connection to a provider or server lapsed (that person only). upstream_signin.lapsed: an oauth server's setup sign-in lapsed (editors and above). key.expiring: a key or token expires in 7 days. Webhooks can't subscribe to connection.needs_reconsent, approval.requested, approval.decided, access.requested, access.decided or to personal keys. Approval notices contain receipt metadata only and resolve current eligible recipients at delivery.
+         * @description server.review_due: a published server's re-review is overdue (its team's owners and admins and its named owner; once per due date). server.sunset_soon: a deprecated server stops being served within 14 days (its team and the owners of gateways that select it; once per sunset date). server.deprecated: a server that a gateway selects was deprecated (that gateway's owners; once per gateway and deprecation). These three are in-app and email only, never webhooks. server.unhealthy: 3 failed checks in a row, once per incident, a reminder every 24 hours while it lasts. server.recovered. capability.changed: a published server's definition changed or grew and is held back. publish.requested: a server entered review (platform admins). publish.decided: approved or rejected (team owners and admins). connection.needs_reconsent: a person's connection to a provider or server lapsed (that person only). upstream_signin.lapsed: an oauth server's setup sign-in lapsed (editors and above). key.expiring: a key or token expires in 7 days. audit.sink_failing: an audit export sink failed three deliveries in a row (platform admins and platform webhooks). audit.sink_recovered: a failing audit export sink delivered again (platform admins and platform webhooks). Webhooks can't subscribe to connection.needs_reconsent, approval.requested, approval.decided, access.requested, access.decided or to personal keys. Approval notices contain receipt metadata only and resolve current eligible recipients at delivery.
          * @enum {string}
          */
-        NotificationEventType: "server.unhealthy" | "server.recovered" | "capability.changed" | "publish.requested" | "publish.decided" | "connection.needs_reconsent" | "upstream_signin.lapsed" | "key.expiring" | "approval.requested" | "approval.decided" | "access.requested" | "access.decided" | "server.review_due" | "server.sunset_soon" | "server.deprecated";
+        NotificationEventType: "server.unhealthy" | "server.recovered" | "capability.changed" | "publish.requested" | "publish.decided" | "connection.needs_reconsent" | "upstream_signin.lapsed" | "key.expiring" | "approval.requested" | "approval.decided" | "access.requested" | "access.decided" | "server.review_due" | "server.sunset_soon" | "server.deprecated" | "audit.sink_failing" | "audit.sink_recovered";
         NotificationItem: {
             /** Format: int64 */
             id: number;

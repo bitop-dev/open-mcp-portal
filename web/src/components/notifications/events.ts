@@ -22,6 +22,8 @@ export const allEvents = [
   "server.review_due",
   "server.sunset_soon",
   "server.deprecated",
+  "audit.sink_failing",
+  "audit.sink_recovered",
 ] as const satisfies readonly NotificationEvent[];
 
 export const eventLabels: Record<NotificationEvent, string> = {
@@ -40,6 +42,8 @@ export const eventLabels: Record<NotificationEvent, string> = {
   "server.review_due": "A server's review is overdue",
   "server.sunset_soon": "A server stops being served soon",
   "server.deprecated": "A server one of your gateways selects was deprecated",
+  "audit.sink_failing": "An audit export sink is failing",
+  "audit.sink_recovered": "An audit export sink recovered",
 };
 
 /** What happens and when, in a line. */
@@ -59,6 +63,8 @@ export const eventDescriptions: Record<NotificationEvent, string> = {
   "server.review_due": "A published server's periodic review date passed. Sent once per due date; the server stays published unless the platform returns overdue servers to review.",
   "server.sunset_soon": "A deprecated server stops being served within 14 days, for its team and for the owners of gateways that select it. Sent once per date.",
   "server.deprecated": "A server that one of your gateways selects was deprecated. It is still served until its sunset date.",
+  "audit.sink_failing": "An audit export sink failed three deliveries in a row. Sent once per failing streak.",
+  "audit.sink_recovered": "An audit export sink that was failing delivered again.",
 };
 
 /** Who receives each event in the portal and by email. */
@@ -78,16 +84,28 @@ export const eventRecipients: Record<NotificationEvent, string> = {
   "server.review_due": "The server team's owners and admins, and the server's named owner (in the portal and by email only)",
   "server.sunset_soon": "The server team's owners, admins and named owner, and the owners of gateways that select it (in the portal and by email only)",
   "server.deprecated": "The owners and admins of each gateway that selects it (in the portal and by email only)",
+  "audit.sink_failing": "Platform admins",
+  "audit.sink_recovered": "Platform admins",
 };
 
 /** Events a team's webhook can receive (key.expiring: service account keys and publisher tokens). */
 export const teamDestinationEvents: NotificationEvent[] = ["server.unhealthy", "server.recovered", "capability.changed", "publish.decided", "upstream_signin.lapsed", "key.expiring"];
 
-/** Events only a platform webhook receives of its own (platform tokens expiring and reviews waiting). */
-export const platformOwnEvents: NotificationEvent[] = ["publish.requested", "key.expiring"];
+/** Events only a platform webhook receives of its own (platform tokens expiring, reviews waiting, and audit sink health). */
+export const platformOwnEvents: NotificationEvent[] = ["publish.requested", "key.expiring", "audit.sink_failing", "audit.sink_recovered"];
 
 /** Events a platform webhook receives when it also takes every team's events. */
-export const platformDestinationEvents: NotificationEvent[] = ["publish.requested", "server.unhealthy", "server.recovered", "capability.changed", "publish.decided", "upstream_signin.lapsed", "key.expiring"];
+export const platformDestinationEvents: NotificationEvent[] = [
+  "publish.requested",
+  "audit.sink_failing",
+  "audit.sink_recovered",
+  "server.unhealthy",
+  "server.recovered",
+  "capability.changed",
+  "publish.decided",
+  "upstream_signin.lapsed",
+  "key.expiring",
+];
 
 /** The events a destination of this scope can subscribe to (the API refuses others with 422 invalid_events). */
 export const destinationEvents = (scope: "team" | "platform", teamEvents: boolean): NotificationEvent[] =>

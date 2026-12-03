@@ -16,10 +16,14 @@ export function RotateDialog({ scope, destination, onClose, onRotated }: Props) 
   const qc = useQueryClient();
   const [grace, setGrace] = useState("24");
   const rotate = useMutation({
-    mutationFn: () => rotateSecret(scope, destination, Number(grace)),
-    onSuccess: (out) => {
-      void qc.invalidateQueries({ queryKey: destinationsKey(scope) });
+    mutationFn: async () => {
+      const out = await rotateSecret(scope, destination, Number(grace));
       onRotated(out.destination, out.secret);
+    },
+    onSuccess: () => {
+      // Never retain plaintext signing secrets in the mutation cache.
+      rotate.reset();
+      void qc.invalidateQueries({ queryKey: destinationsKey(scope) });
     },
   });
   return (

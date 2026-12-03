@@ -8,6 +8,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Activity, Lock } from "lucide-react";
+import { useMemo } from "react";
 import { api, unwrap } from "../../api/client";
 import { adminGatewaysKey, teamGatewaysKey } from "../../api/queries";
 import { rangeWindow } from "../../lib/date-window";
@@ -22,7 +23,9 @@ import { callColumns, callLabel, callsPrivacy, noCalls, outcomeFacet, serviceAcc
 import type { CallOutcome, Gateway, McpCall } from "./labels";
 import type { GatewayAbilities, GatewayScope } from "./scope";
 
-const dateFacet: Facet<McpCall> = { id: "range", label: "Date", type: "date-range", pickerProps: { max: new Date() } };
+function makeDateFacet(): Facet<McpCall> {
+  return { id: "range", label: "Date", type: "date-range", pickerProps: { max: new Date() } };
+}
 
 type Props = { gateway: Gateway; scope: GatewayScope; abilities: GatewayAbilities };
 
@@ -45,6 +48,8 @@ function CallList({ gateway, scope }: { gateway: Gateway; scope: GatewayScope })
   const team = gateway.teamSlug ?? (scope.kind === "team" ? scope.team : "");
   // A team gateway's calls can come from its team's service accounts; a platform gateway's from any granted team's.
   const accounts = useServiceAccountOptions(team || undefined);
+  const today = new Date().toDateString();
+  const dateFacet = useMemo(() => makeDateFacet(), [today]);
   const facets: Facet<McpCall>[] = [outcomeFacet, ...(team ? [serviceAccountFacet(accounts)] : []), dateFacet];
   const { values } = useListFilters(facets);
   const narrow = useMediaQuery(NARROW_QUERY);

@@ -45,13 +45,18 @@ export function DestinationForm({ scope, destination, onClose, onCreated }: Prop
   const save = useMutation({
     mutationFn: async () => {
       const trimmed = url.trim();
-      if (destination) return { updated: await updateDestination(scope, destination, { name: name.trim(), events: chosen, ...(scope.kind === "platform" ? { teamEvents } : {}), ...(trimmed ? { url: trimmed } : {}) }) };
-      return { created: await createDestination(scope, { name: name.trim(), format, url: trimmed, events: chosen, teamEvents: scope.kind === "platform" && teamEvents, enabled: true }) };
+      if (destination) {
+        await updateDestination(scope, destination, { name: name.trim(), events: chosen, ...(scope.kind === "platform" ? { teamEvents } : {}), ...(trimmed ? { url: trimmed } : {}) });
+        onClose();
+        return;
+      }
+      const created = await createDestination(scope, { name: name.trim(), format, url: trimmed, events: chosen, teamEvents: scope.kind === "platform" && teamEvents, enabled: true });
+      onCreated(created);
     },
-    onSuccess: (out) => {
+    onSuccess: () => {
+      // Never retain plaintext signing secrets in the mutation cache.
+      save.reset();
       void qc.invalidateQueries({ queryKey: destinationsKey(scope) });
-      if (out.created) onCreated(out.created);
-      else onClose();
     },
   });
   const nameError = submitted && !name.trim() ? "Enter a name." : undefined;

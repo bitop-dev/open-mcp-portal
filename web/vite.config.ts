@@ -17,6 +17,7 @@ export default defineConfig({
       "/auth": { target: backend, changeOrigin: true },
       "/healthz": { target: backend, changeOrigin: true },
       "/readyz": { target: backend, changeOrigin: true },
+      "/.well-known": { target: backend, changeOrigin: true },
     },
   },
   build: {
@@ -33,6 +34,7 @@ export default defineConfig({
             { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
             { name: "base-ui", test: /node_modules[\\/](@base-ui|@floating-ui|tabbable)[\\/]/, priority: 20 },
             { name: "tanstack", test: /node_modules[\\/]@tanstack[\\/]/, priority: 20 },
+            { name: "icons", test: /node_modules[\\/]lucide-react[\\/]/, priority: 15 },
           ],
         },
       },
