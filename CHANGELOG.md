@@ -6,6 +6,25 @@ Notable changes to Open MCP Portal, one entry per release. Design notes for each
 The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, minor releases may include
 breaking changes; the entry says how to adapt.
 
+## [0.16.0] - 2026-12-03
+
+- **Bug & security fixes (#116, #119, #120, #132–#135).**
+  - Fixed audit-sink `finish_attempt` bumping `consumer_revision` on every background delivery (which caused spurious `409` conflicts on concurrent admin edits) and fixed `omp_purge_audit_log` unsealed ordering, checkpoint traversal, and `retention_floor.purged_seq` updates (expand-only migration `00068`).
+  - Prevented audit-sink `rebase` pool starvation deadlocks by acquiring the read-only snapshot transaction before `LOCK public.audit_log IN SHARE MODE`, isolated per-sink delivery errors from leader session teardown, recorded integrity failures for unflagged oversized rows, and preserved `audit_stream.verify` error responses.
+  - Enforced fail-closed personal-credential narrowed retries (#116), propagated authorization server refusal details during OAuth dynamic client registration (#119), enforced safe `audit_log` retention behavior (#120), guarded approval context/expiry/CSRF/redirect edge cases (#132, #133, #135), and updated `minimatch` to `11.0.10` (`npm audit` clean).
+- **Gateway hot-path, provider refresh leases, opt-in upstream pooling & SQL/loop optimizations (#105, #107, #117, #136, #137).**
+  - Lowered `TestMCPQueryBudget` per gateway request: `team/tools/call` **33 → 23** (-30%), `platform/tools/call` **31 → 23** (-26%), `team/tools/list` **8 → 7**, `platform/tools/list` **7 → 6** by removing redundant approval-rule checks, duplicate `liveTool` reads, pre-`prior` grant-clock round-trips when no approval spend is pending, and double JSON round-trips in modern result shaping.
+  - Added non-blocking 2-phase DB refresh leases for provider and service connections (expand-only migration `00069`) so PostgreSQL connections and row locks are released during outbound IdP HTTP calls, plus a read-only fast path for fresh service credentials (#107).
+  - Added opt-in `UPSTREAM_CONNECTION_POOLING` (default `false`, Decision 95): bounded 128-entry keep-alive transport pool keyed by `(origin, TLS fingerprint, network policy revision, timeout)`, always bypassed on `NoReplay` calls (#105).
+  - Rewrote call-log listing with dynamic active predicates and inner subquery-before-joins (#117), replaced 160+ sequential `inspectAuditExtension` queries with 2 set-based queries, moved expired OAuth token cleanup to a retention hook, pinned payload purge cutoffs to UTC, added deterministic ordering to rollup/notification purges, and optimized `auditstream` sealer/sender loops, webhook idle-connection cleanup, and SCIM group listing (#137).
+- **Web UI, OpenAPI & bundle cleanup (#121, #138, #139).**
+  - Added `audit.sink_failing` and `audit.sink_recovered` to `NotificationEventType` in `api/openapi.yaml` and the web notifications UI/platform webhook choices, fixed team scan tags to `mcp-servers`, and documented `audit_interlock` (#121).
+  - Fixed Vite `/.well-known` dev proxy, live audit-stream modal reconciliation, rotation secret expiry stability, create-vs-edit 409 conflict messaging, batch-size clearing, consumer form reset, `crypto.subtle` non-secure origin fallback, `/app/access-requests` breadcrumbs, midnight-stale activity date max, approval expiry refetch timers, `MutationCache` webhook secret retention, and 30+ missing audit log labels (#138).
+  - Removed 28 unused `web/src/components/ui/` directories (-11,500+ lines), uninstalled unused `react-markdown` and `remark-gfm` (-93 npm packages), grouped `lucide-react` icons into one chunk, and disambiguated duplicate chunk names in `bundle-report.mjs` (#139).
+- **Code quality, test hardening & doc/CI cleanup (#118, #122, #140).**
+  - Burned `scripts/go-complexity-allow.txt` down from **23 → 0** functions over cyclomatic complexity 30.
+  - Hardened `scripts/check-go-quality.py`, wired a single `*secrets.Box` through `httpapi.Deps`, removed duplicate cleanup hooks, replaced sleep-based assertions with deterministic polling/SQL across Go/web tests, separated `OMP_TEST_PRE_SINK_BINARY`, and fixed CI/doc drift.
+
 ## [0.15.3] - 2026-11-21
 
 - **The image moved to `ghcr.io/bitop-dev/open-mcp-portal`**, with the repository, and is signed by `https://github.com/bitop-dev/open-mcp-portal/.github/workflows/image.yml`. v0.15.2 and earlier stay at `ghcr.io/ncecere/open-mcp-portal`. Change the `name:` of your Kustomize `images:` entry (an entry with the old name is silently ignored) and the certificate identity of any signature check ([docs/deploy.md](docs/deploy.md#image-location-changed-in-v0153)). The Go module path is unchanged.
