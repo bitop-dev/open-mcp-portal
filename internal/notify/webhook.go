@@ -235,7 +235,11 @@ func (s *Service) sendWebhook(ctx context.Context, d dbgen.NotificationDestinati
 		req.Header.Set(HeaderTimestamp, strconv.FormatInt(ts, 10))
 		req.Header.Set(HeaderSignature, SignatureHeader(ts, body, secrets...))
 	}
-	resp, err := s.httpClient().Do(req)
+	hc := s.httpClient()
+	if tr, ok := hc.Transport.(*http.Transport); ok {
+		defer tr.CloseIdleConnections()
+	}
+	resp, err := hc.Do(req)
 	if err != nil {
 		return classifyNetError(err)
 	}

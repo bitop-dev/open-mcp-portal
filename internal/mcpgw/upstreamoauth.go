@@ -148,6 +148,10 @@ func withCredential(t *upstream.Target, cred *providers.Credential) {
 // exchangeFn makes the call with a target.
 type exchangeFn func(upstream.Target) (any, bool, error)
 
+func (rc *request) needsExchangeLiveCheck(o gateways.Offer, attempt int) bool {
+	return o.Capability.Kind == upstream.KindTool && (attempt > 0 || !rc.toolChecked)
+}
+
 // exchange makes a forwarded call, handling an oauth server's 401 and 403
 // challenges. ok false: it answered and recorded the call itself.
 func (rc *request) exchange(o gateways.Offer, rec *calls.Call, cred *providers.Credential, t upstream.Target, do exchangeFn) (any, bool, bool) {
@@ -160,7 +164,7 @@ func (rc *request) exchange(o gateways.Offer, rec *calls.Call, cred *providers.C
 			// Only a completed first transport (401) establishes IdentitySent.
 			prior = rec
 		}
-		if o.Capability.Kind == upstream.KindTool && !rc.liveTool(o, prior) {
+		if rc.needsExchangeLiveCheck(o, attempt) && !rc.liveTool(o, prior) {
 			return nil, false, false
 		}
 		result, isError, err := do(t)

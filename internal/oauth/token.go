@@ -251,12 +251,15 @@ func (s *Service) repeat(ctx context.Context, q *dbgen.Queries, g dbgen.OauthGra
 	return Tokens{AccessToken: access, RefreshToken: refresh, TokenType: "Bearer", ExpiresIn: max(1, int(expires.Sub(s.now()).Seconds())), Scope: toolscope.OAuthString(toolscope.OAuthStored(g.ToolScope))}, nil
 }
 
+// Cleanup deletes expired OAuth access and refresh tokens. Called periodically
+// outside the grant-locking token issuance transaction (#137).
+func (s *Service) Cleanup(ctx context.Context) (int64, error) {
+	return 0, s.q.DeleteExpiredOAuthTokens(ctx)
+}
+
 // issue stores an access and a refresh token for a grant, bound to its
 // resource.
 func (s *Service) issue(ctx context.Context, q *dbgen.Queries, g dbgen.OauthGrant, access, refresh string) (Tokens, error) {
-	if err := q.DeleteExpiredOAuthTokens(ctx); err != nil {
-		return Tokens{}, err
-	}
 	if g.ClientKind == KindRegistered {
 		if err := q.TouchOAuthClient(ctx, g.ClientID); err != nil {
 			return Tokens{}, err

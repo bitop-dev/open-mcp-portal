@@ -89,6 +89,23 @@ func (q *Queries) AuthProviderStats(ctx context.Context, ids []uuid.UUID) ([]Aut
 	return items, nil
 }
 
+const claimProviderRefreshLease = `-- name: ClaimProviderRefreshLease :exec
+UPDATE provider_connections
+SET refresh_lease_token = $1, refresh_lease_until = $2
+WHERE id = $3
+`
+
+type ClaimProviderRefreshLeaseParams struct {
+	Token uuid.NullUUID
+	Until *time.Time
+	ID    uuid.UUID
+}
+
+func (q *Queries) ClaimProviderRefreshLease(ctx context.Context, arg ClaimProviderRefreshLeaseParams) error {
+	_, err := q.db.Exec(ctx, claimProviderRefreshLease, arg.Token, arg.Until, arg.ID)
+	return err
+}
+
 const clearAuthProviderServers = `-- name: ClearAuthProviderServers :exec
 DELETE FROM auth_provider_servers WHERE provider_id = $1
 `
@@ -367,7 +384,7 @@ func (q *Queries) GetConnectRequest(ctx context.Context, idDigest string) (Provi
 }
 
 const getProviderConnection = `-- name: GetProviderConnection :one
-SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class FROM provider_connections WHERE user_id = $1 AND provider_id = $2
+SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class, refresh_lease_token, refresh_lease_until FROM provider_connections WHERE user_id = $1 AND provider_id = $2
 `
 
 type GetProviderConnectionParams struct {
@@ -392,12 +409,14 @@ func (q *Queries) GetProviderConnection(ctx context.Context, arg GetProviderConn
 		&i.RefreshedAt,
 		&i.LastUsedAt,
 		&i.LastErrorClass,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }
 
 const getProviderConnectionByID = `-- name: GetProviderConnectionByID :one
-SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class FROM provider_connections WHERE id = $1
+SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class, refresh_lease_token, refresh_lease_until FROM provider_connections WHERE id = $1
 `
 
 func (q *Queries) GetProviderConnectionByID(ctx context.Context, id uuid.UUID) (ProviderConnection, error) {
@@ -417,6 +436,8 @@ func (q *Queries) GetProviderConnectionByID(ctx context.Context, id uuid.UUID) (
 		&i.RefreshedAt,
 		&i.LastUsedAt,
 		&i.LastErrorClass,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }
@@ -752,7 +773,7 @@ const insertProviderConnection = `-- name: InsertProviderConnection :one
 INSERT INTO provider_connections (id, user_id, provider_id, status, scopes, account_label, access_token_cipher,
                                   refresh_token_cipher, expires_at)
 VALUES ($1, $2, $3, 'active', $4, $5, $6, $7, $8)
-RETURNING id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class
+RETURNING id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class, refresh_lease_token, refresh_lease_until
 `
 
 type InsertProviderConnectionParams struct {
@@ -792,6 +813,8 @@ func (q *Queries) InsertProviderConnection(ctx context.Context, arg InsertProvid
 		&i.RefreshedAt,
 		&i.LastUsedAt,
 		&i.LastErrorClass,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }
@@ -1127,7 +1150,7 @@ func (q *Queries) ListAuthProviderTeams(ctx context.Context, providerID uuid.UUI
 }
 
 const listConnectionsDueForRefresh = `-- name: ListConnectionsDueForRefresh :many
-SELECT pc.id, pc.user_id, pc.provider_id, pc.status, pc.scopes, pc.account_label, pc.access_token_cipher, pc.refresh_token_cipher, pc.expires_at, pc.connected_at, pc.refreshed_at, pc.last_used_at, pc.last_error_class FROM provider_connections pc
+SELECT pc.id, pc.user_id, pc.provider_id, pc.status, pc.scopes, pc.account_label, pc.access_token_cipher, pc.refresh_token_cipher, pc.expires_at, pc.connected_at, pc.refreshed_at, pc.last_used_at, pc.last_error_class, pc.refresh_lease_token, pc.refresh_lease_until FROM provider_connections pc
 JOIN auth_providers p ON p.id = pc.provider_id
 WHERE pc.status = 'active' AND pc.refresh_token_cipher IS NOT NULL AND pc.expires_at IS NOT NULL
   AND pc.expires_at < $1::timestamptz AND pc.last_used_at IS NOT NULL AND pc.last_used_at > $2::timestamptz
@@ -1168,6 +1191,8 @@ func (q *Queries) ListConnectionsDueForRefresh(ctx context.Context, arg ListConn
 			&i.RefreshedAt,
 			&i.LastUsedAt,
 			&i.LastErrorClass,
+			&i.RefreshLeaseToken,
+			&i.RefreshLeaseUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -1287,7 +1312,7 @@ func (q *Queries) ListProviderAccessEntries(ctx context.Context) ([]ListProvider
 }
 
 const listProviderConnectionsForProvider = `-- name: ListProviderConnectionsForProvider :many
-SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class FROM provider_connections WHERE provider_id = $1 ORDER BY id
+SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class, refresh_lease_token, refresh_lease_until FROM provider_connections WHERE provider_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListProviderConnectionsForProvider(ctx context.Context, providerID uuid.UUID) ([]ProviderConnection, error) {
@@ -1313,6 +1338,8 @@ func (q *Queries) ListProviderConnectionsForProvider(ctx context.Context, provid
 			&i.RefreshedAt,
 			&i.LastUsedAt,
 			&i.LastErrorClass,
+			&i.RefreshLeaseToken,
+			&i.RefreshLeaseUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -1325,7 +1352,7 @@ func (q *Queries) ListProviderConnectionsForProvider(ctx context.Context, provid
 }
 
 const listProviderConnectionsForUser = `-- name: ListProviderConnectionsForUser :many
-SELECT pc.id, pc.user_id, pc.provider_id, pc.status, pc.scopes, pc.account_label, pc.access_token_cipher, pc.refresh_token_cipher, pc.expires_at, pc.connected_at, pc.refreshed_at, pc.last_used_at, pc.last_error_class, p.slug AS provider_slug, p.name AS provider_name, p.preset AS provider_preset,
+SELECT pc.id, pc.user_id, pc.provider_id, pc.status, pc.scopes, pc.account_label, pc.access_token_cipher, pc.refresh_token_cipher, pc.expires_at, pc.connected_at, pc.refreshed_at, pc.last_used_at, pc.last_error_class, pc.refresh_lease_token, pc.refresh_lease_until, p.slug AS provider_slug, p.name AS provider_name, p.preset AS provider_preset,
        p.logo_url AS provider_logo_url, p.kind AS provider_kind, p.narrow_on_refresh AS provider_narrows, s.id AS server_id, s.slug AS server_slug,
        s.name AS server_name, t.slug AS server_team_slug
 FROM provider_connections pc
@@ -1375,6 +1402,8 @@ func (q *Queries) ListProviderConnectionsForUser(ctx context.Context, userID uui
 			&i.ProviderConnection.RefreshedAt,
 			&i.ProviderConnection.LastUsedAt,
 			&i.ProviderConnection.LastErrorClass,
+			&i.ProviderConnection.RefreshLeaseToken,
+			&i.ProviderConnection.RefreshLeaseUntil,
 			&i.ProviderSlug,
 			&i.ProviderName,
 			&i.ProviderPreset,
@@ -1543,7 +1572,7 @@ func (q *Queries) LockPersonalConsentUser(ctx context.Context, id uuid.UUID) (st
 }
 
 const lockProviderConnection = `-- name: LockProviderConnection :one
-SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class FROM provider_connections WHERE user_id = $1 AND provider_id = $2 FOR UPDATE
+SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class, refresh_lease_token, refresh_lease_until FROM provider_connections WHERE user_id = $1 AND provider_id = $2 FOR UPDATE
 `
 
 type LockProviderConnectionParams struct {
@@ -1568,12 +1597,14 @@ func (q *Queries) LockProviderConnection(ctx context.Context, arg LockProviderCo
 		&i.RefreshedAt,
 		&i.LastUsedAt,
 		&i.LastErrorClass,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }
 
 const lockProviderConnectionByID = `-- name: LockProviderConnectionByID :one
-SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class FROM provider_connections WHERE id = $1 FOR UPDATE
+SELECT id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class, refresh_lease_token, refresh_lease_until FROM provider_connections WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockProviderConnectionByID(ctx context.Context, id uuid.UUID) (ProviderConnection, error) {
@@ -1593,6 +1624,8 @@ func (q *Queries) LockProviderConnectionByID(ctx context.Context, id uuid.UUID) 
 		&i.RefreshedAt,
 		&i.LastUsedAt,
 		&i.LastErrorClass,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }
@@ -1635,6 +1668,7 @@ func (q *Queries) MarkConnectRequestUsed(ctx context.Context, idDigest string) (
 const markProviderConnectionReconsent = `-- name: MarkProviderConnectionReconsent :exec
 UPDATE provider_connections
 SET status = 'needs_reconsent', access_token_cipher = NULL, refresh_token_cipher = NULL, expires_at = NULL,
+    refresh_lease_token = NULL, refresh_lease_until = NULL,
     last_error_class = $1
 WHERE id = $2
 `
@@ -1713,9 +1747,10 @@ const reconnectProviderConnection = `-- name: ReconnectProviderConnection :one
 UPDATE provider_connections
 SET status = 'active', scopes = $1, account_label = COALESCE($2::text, account_label),
     access_token_cipher = $3, refresh_token_cipher = $4, expires_at = $5,
-    connected_at = now(), refreshed_at = NULL, last_error_class = NULL
+    connected_at = now(), refreshed_at = NULL, last_error_class = NULL,
+    refresh_lease_token = NULL, refresh_lease_until = NULL
 WHERE id = $6
-RETURNING id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class
+RETURNING id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class, refresh_lease_token, refresh_lease_until
 `
 
 type ReconnectProviderConnectionParams struct {
@@ -1752,8 +1787,26 @@ func (q *Queries) ReconnectProviderConnection(ctx context.Context, arg Reconnect
 		&i.RefreshedAt,
 		&i.LastUsedAt,
 		&i.LastErrorClass,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
+}
+
+const releaseProviderRefreshLease = `-- name: ReleaseProviderRefreshLease :exec
+UPDATE provider_connections
+SET refresh_lease_token = NULL, refresh_lease_until = NULL
+WHERE id = $1 AND refresh_lease_token = $2
+`
+
+type ReleaseProviderRefreshLeaseParams struct {
+	ID    uuid.UUID
+	Token uuid.NullUUID
+}
+
+func (q *Queries) ReleaseProviderRefreshLease(ctx context.Context, arg ReleaseProviderRefreshLeaseParams) error {
+	_, err := q.db.Exec(ctx, releaseProviderRefreshLease, arg.ID, arg.Token)
+	return err
 }
 
 const renameServerProvider = `-- name: RenameServerProvider :exec
@@ -1794,7 +1847,9 @@ func (q *Queries) ResetProviderConnections(ctx context.Context, arg ResetProvide
 }
 
 const rotateProviderConnectionRefreshToken = `-- name: RotateProviderConnectionRefreshToken :exec
-UPDATE provider_connections SET refresh_token_cipher = $1, refreshed_at = now(), last_error_class = NULL
+UPDATE provider_connections
+SET refresh_token_cipher = $1, refreshed_at = now(), last_error_class = NULL,
+    refresh_lease_token = NULL, refresh_lease_until = NULL
 WHERE id = $2 AND status = 'active'
 `
 
@@ -2053,9 +2108,10 @@ func (q *Queries) SetAuthProviderAccessMode(ctx context.Context, arg SetAuthProv
 const setProviderConnectionRefreshed = `-- name: SetProviderConnectionRefreshed :one
 UPDATE provider_connections
 SET access_token_cipher = $1, refresh_token_cipher = $2, expires_at = $3,
-    scopes = $4, refreshed_at = now(), last_error_class = NULL
+    scopes = $4, refreshed_at = now(), last_error_class = NULL,
+    refresh_lease_token = NULL, refresh_lease_until = NULL
 WHERE id = $5
-RETURNING id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class
+RETURNING id, user_id, provider_id, status, scopes, account_label, access_token_cipher, refresh_token_cipher, expires_at, connected_at, refreshed_at, last_used_at, last_error_class, refresh_lease_token, refresh_lease_until
 `
 
 type SetProviderConnectionRefreshedParams struct {
@@ -2089,6 +2145,8 @@ func (q *Queries) SetProviderConnectionRefreshed(ctx context.Context, arg SetPro
 		&i.RefreshedAt,
 		&i.LastUsedAt,
 		&i.LastErrorClass,
+		&i.RefreshLeaseToken,
+		&i.RefreshLeaseUntil,
 	)
 	return i, err
 }

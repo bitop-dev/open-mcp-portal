@@ -106,21 +106,24 @@ func (s *Service) GetRequest(ctx context.Context, a authz.Actor, id uuid.UUID) (
 		if e != nil {
 			return e
 		}
-		_, visible, _, e := s.permissions(ctx, q, a, r, epoch)
+		var visible, preview bool
+		out, visible, preview, e = s.permissions(ctx, q, a, r, epoch)
 		if e != nil {
 			return e
 		}
 		if !visible {
 			return missingRequest()
 		}
-		r, e = s.expire(ctx, q, r, epoch, &a)
+		next, e := s.expire(ctx, q, r, epoch, &a)
 		if e != nil {
 			return e
 		}
-		var preview bool
-		out, _, preview, e = s.permissions(ctx, q, a, r, epoch)
-		if e != nil {
-			return e
+		if next.Status != r.Status {
+			r = next
+			out, _, preview, e = s.permissions(ctx, q, a, r, epoch)
+			if e != nil {
+				return e
+			}
 		}
 		if preview {
 			plain, e := s.openPreview(r)

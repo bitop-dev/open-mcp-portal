@@ -76,6 +76,41 @@ func (rc *request) shape(result any) any {
 	return result
 }
 
+// scrubAndShapeRaw combines scrubMetaFor(encoded, true) and shapeRaw into one
+// JSON map unmarshal/marshal pass for modern tool/prompt/resource results (#136).
+func (rc *request) scrubAndShapeRaw(encoded []byte) ([]byte, error) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &obj); err != nil || obj == nil {
+		return encoded, err
+	}
+	obj["resultType"] = json.RawMessage(`"` + resultComplete + `"`)
+	if rc.msg.Method == methodRead {
+		obj["ttlMs"] = json.RawMessage(strconv.Itoa(readTTLms))
+		obj["cacheScope"] = json.RawMessage(`"` + cachePrivate + `"`)
+	}
+	meta := map[string]json.RawMessage{}
+	if raw, ok := obj["_meta"]; ok {
+		_ = json.Unmarshal(raw, &meta)
+		if meta == nil {
+			meta = map[string]json.RawMessage{}
+		}
+		for _, k := range upstreamMetaKeys {
+			delete(meta, k)
+		}
+	}
+	info, err := json.Marshal(rc.serverInfo())
+	if err != nil {
+		return nil, err
+	}
+	meta[metaServerInfo] = info
+	m, err := json.Marshal(meta)
+	if err != nil {
+		return nil, err
+	}
+	obj["_meta"] = m
+	return json.Marshal(obj)
+}
+
 // shapeRaw is shape for an encoded result object: resultType is "complete"
 // (a multi round-trip result from a server is not relayed), and _meta keeps
 // whatever else the server put there.

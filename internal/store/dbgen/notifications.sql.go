@@ -1486,7 +1486,7 @@ func (q *Queries) NotificationQueueStats(ctx context.Context) (NotificationQueue
 }
 
 const purgeNotificationEvents = `-- name: PurgeNotificationEvents :execrows
-WITH doomed AS (SELECT id FROM notification_events WHERE occurred_at < now() - interval '14 days' ORDER BY id LIMIT $1)
+WITH doomed AS (SELECT id FROM notification_events WHERE occurred_at < now() - interval '14 days' ORDER BY occurred_at, id LIMIT $1)
 DELETE FROM notification_events WHERE id IN (SELECT id FROM doomed)
 `
 
@@ -1499,7 +1499,7 @@ func (q *Queries) PurgeNotificationEvents(ctx context.Context, batchSize int32) 
 }
 
 const purgeNotificationInbox = `-- name: PurgeNotificationInbox :execrows
-WITH doomed AS (SELECT id FROM notification_inbox WHERE created_at < now() - interval '90 days' ORDER BY id LIMIT $1)
+WITH doomed AS (SELECT id FROM notification_inbox WHERE created_at < now() - interval '90 days' ORDER BY created_at, id LIMIT $1)
 DELETE FROM notification_inbox WHERE id IN (SELECT id FROM doomed)
 `
 
@@ -1512,7 +1512,7 @@ func (q *Queries) PurgeNotificationInbox(ctx context.Context, batchSize int32) (
 }
 
 const purgeNotificationOutbox = `-- name: PurgeNotificationOutbox :execrows
-WITH doomed AS (SELECT id FROM notification_outbox WHERE created_at < now() - interval '14 days' ORDER BY id LIMIT $1)
+WITH doomed AS (SELECT id FROM notification_outbox WHERE created_at < now() - interval '14 days' ORDER BY created_at, id LIMIT $1)
 DELETE FROM notification_outbox WHERE id IN (SELECT id FROM doomed)
 `
 

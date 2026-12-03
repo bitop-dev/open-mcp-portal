@@ -236,12 +236,18 @@ func RecordBytes(stream uuid.UUID, epoch uint32, seq int64, flags uint8, r Row, 
 	return b.Bytes()
 }
 func NewRecord(stream uuid.UUID, epoch uint32, seq int64, previous [32]byte, r Row) (Record, [32]byte, error) {
+	return NewRecordWithFlags(stream, epoch, seq, previous, r, 0)
+}
+
+// NewRecordWithFlags builds a V2 chain record with extraFlags ORed into the
+// record flags (e.g. 1 for late/sweep sealing) without hashing the row twice (#137).
+func NewRecordWithFlags(stream uuid.UUID, epoch uint32, seq int64, previous [32]byte, r Row, extraFlags uint8) (Record, [32]byte, error) {
 	sh := SummaryHash(r)
 	eh, err := EntryHash(r)
 	if err != nil {
 		return Record{}, [32]byte{}, err
 	}
-	flags := uint8(0)
+	flags := extraFlags
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return Record{}, [32]byte{}, err
@@ -256,7 +262,7 @@ func NewRecord(stream uuid.UUID, epoch uint32, seq int64, previous [32]byte, r R
 		return Record{}, [32]byte{}, err
 	}
 	if len(raw)+len(summary) > (16<<20)-(64<<10) {
-		flags = 2
+		flags |= 2
 	}
 	b := append([]byte("OMP-AUDIT-EVIDENCE\x00CHAIN\x00V2\x00"), previous[:]...)
 	b = append(b, RecordBytes(stream, epoch, seq, flags, r, sh, eh)...)

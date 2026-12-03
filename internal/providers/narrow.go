@@ -128,59 +128,94 @@ func (s *Service) narrowedToken(ctx context.Context, p dbgen.AuthProvider, c dbg
 	if t, ok := s.narrow.get(narrowKeyOf(c, scopes), s.now()); ok {
 		return t, nil
 	}
-	var token string
-	var outcome error
-	asked := false
-	var pending *narrowEntry
-	var pendingKey narrowKey
+	for {
+		claim, err := s.claimNarrowedRefresh(ctx, p, c.ID, scopes)
+		if err != nil {
+			return "", err
+		}
+		if claim.waiting {
+			if err := sleepCtx(ctx, refreshLeasePoll); err != nil {
+				return "", err
+			}
+			continue
+		}
+		if claim.done {
+			return claim.token, claim.outcome
+		}
+		// Outbound narrowed refresh runs outside any Postgres transaction (#107).
+		tok, ee := s.refreshOutsideTx(ctx, p, claim.rt, scopes)
+		token, pending, outcome, err := s.commitNarrowedRefresh(ctx, p, c.ID, claim.leaseToken, scopes, tok, ee)
+		if err != nil {
+			s.releaseProviderLease(ctx, c.ID, claim.leaseToken)
+			return "", err
+		}
+		observeRefresh(p.Slug, outcome)
+		if pending != nil {
+			s.narrow.put(claim.key, pending.token, pending.expires, s.now())
+		}
+		return token, outcome
+	}
+}
+
+type narrowClaim struct {
+	token      string
+	outcome    error
+	rt         string
+	leaseToken uuid.UUID
+	key        narrowKey
+	waiting    bool
+	done       bool
+}
+
+func (s *Service) claimNarrowedRefresh(ctx context.Context, p dbgen.AuthProvider, connID uuid.UUID, scopes []string) (narrowClaim, error) {
+	var claim narrowClaim
 	err := store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		lc, err := q.LockProviderConnectionByID(ctx, c.ID)
-		if errors.Is(store.NotFound(err), store.ErrNotFound) {
+		lc, err := q.LockProviderConnectionByID(ctx, connID)
+		if errors.Is(store.NotFound(err), store.ErrNotFound) || (err == nil && lc.Status != StatusActive) {
+			claim.outcome, claim.done = errReconsent, true
+			return nil
+		} else if err != nil {
+			return err
+		}
+		claim.key = narrowKeyOf(lc, scopes)
+		if t, ok := s.narrow.get(claim.key, s.now()); ok {
+			claim.token, claim.done = t, true
+			return nil
+		}
+		if s.leaseActive(lc.RefreshLeaseUntil) {
+			claim.waiting = true
+			return nil
+		}
+		refreshToken, err := s.open(lc.ID, "refresh", lc.RefreshTokenCipher)
+		if err != nil || refreshToken == "" {
+			claim.outcome, claim.done = errReconsent, true
+			return s.markReconsent(ctx, q, p, lc, "expired")
+		}
+		claim.rt, claim.leaseToken = refreshToken, uuid.New()
+		until := s.now().Add(refreshLeaseDuration)
+		return q.ClaimProviderRefreshLease(ctx, dbgen.ClaimProviderRefreshLeaseParams{
+			ID: lc.ID, Token: uuid.NullUUID{UUID: claim.leaseToken, Valid: true}, Until: &until,
+		})
+	})
+	return claim, err
+}
+
+func (s *Service) commitNarrowedRefresh(ctx context.Context, p dbgen.AuthProvider, connID, leaseToken uuid.UUID, scopes []string, tok tokenSet, ee *endpointError) (string, *narrowEntry, error, error) {
+	var token string
+	var pending *narrowEntry
+	var outcome error
+	err := store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
+		lc, err := q.LockProviderConnectionByID(ctx, connID)
+		if errors.Is(store.NotFound(err), store.ErrNotFound) || (err == nil && lc.Status != StatusActive) {
 			outcome = errReconsent
 			return nil
 		} else if err != nil {
 			return err
 		}
-		if lc.Status != StatusActive {
-			outcome = errReconsent
-			return nil
-		}
-		key := narrowKeyOf(lc, scopes)
-		if t, ok := s.narrow.get(key, s.now()); ok {
-			token = t // another request got it while this one waited
-			return nil
-		}
-		rt, err := s.open(lc.ID, "refresh", lc.RefreshTokenCipher)
-		if err != nil || rt == "" {
-			outcome = errReconsent
-			return s.markReconsent(ctx, q, p, lc, "expired")
-		}
-		asked = true
-		tok, ee, err := s.refreshInTransaction(ctx, q, p, rt, scopes)
-		if err != nil {
-			return err
-		}
 		if ee != nil {
-			switch {
-			case ee.Unavailable:
-				s.Log.InfoContext(ctx, "auth provider narrowed refresh failed", "provider", p.Slug, "error", ee.Code, "status", ee.Status)
-				outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: ee.Code}
-			case ee.Code == "invalid_scope":
-				// The provider will not issue these scopes alone. The full
-				// token is not a substitute (it is what narrowing avoids):
-				// the call is refused and the admin sees the log.
-				s.Log.WarnContext(ctx, "auth provider refused a narrowed refresh: turn narrowing off for it, or fix the scopes",
-					"provider", p.Slug, "scopes", scopes)
-				outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: "narrowing_refused"}
-			default:
-				outcome = errReconsent
-				return s.markReconsent(ctx, q, p, lc, ee.Code)
-			}
-			return nil
+			return s.handleNarrowedEndpointError(ctx, q, p, lc, leaseToken, scopes, ee, &outcome)
 		}
 		if tok.Refresh != "" {
-			// A provider that rotates refresh tokens has just retired the
-			// one used: the new one must be stored in this transaction.
 			ct, err := s.seal(lc.ID, "refresh", tok.Refresh)
 			if err != nil {
 				return err
@@ -188,10 +223,10 @@ func (s *Service) narrowedToken(ctx context.Context, p dbgen.AuthProvider, c dbg
 			if err := q.RotateProviderConnectionRefreshToken(ctx, dbgen.RotateProviderConnectionRefreshTokenParams{ID: lc.ID, RefreshTokenCipher: ct}); err != nil {
 				return err
 			}
+		} else if err := q.ReleaseProviderRefreshLease(ctx, dbgen.ReleaseProviderRefreshLeaseParams{ID: lc.ID, Token: uuid.NullUUID{UUID: leaseToken, Valid: true}}); err != nil {
+			return err
 		}
 		if tok.Access == "" {
-			// Fail closed: never a token to send or cache, and never the
-			// stored one instead (parseToken refuses this answer already).
 			outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: "invalid_response"}
 			return nil
 		}
@@ -200,36 +235,44 @@ func (s *Service) narrowedToken(ctx context.Context, p dbgen.AuthProvider, c dbg
 				outcome = errReconsent
 				return nil
 			}
-			for _, got := range tok.Scopes {
-				if !slices.Contains(scopes, got) {
-					// Some providers add identity scopes (openid, profile) to
-					// the answer; others ignore the request and return it all.
-					s.Log.InfoContext(ctx, "auth provider answered a narrowed refresh with more scopes than asked", "provider", p.Slug,
-						"asked", scopes, "answered", tok.Scopes)
-					break
-				}
-			}
+			s.logExtraNarrowedScopes(ctx, p.Slug, scopes, tok.Scopes)
 		}
 		token = tok.Access
-		now := s.now()
 		ttl := narrowNoExpiry
 		if tok.ExpiresIn > 0 {
 			ttl = time.Duration(tok.ExpiresIn)*time.Second - RefreshAhead
 		}
 		if ttl > 0 {
-			pendingKey = key
-			pending = &narrowEntry{token: token, expires: now.Add(ttl)}
+			pending = &narrowEntry{token: token, expires: s.now().Add(ttl)}
 		}
 		return nil
 	})
-	if asked && err == nil {
-		observeRefresh(p.Slug, outcome) // a cached token is no refresh
+	return token, pending, outcome, err
+}
+
+func (s *Service) handleNarrowedEndpointError(ctx context.Context, q *dbgen.Queries, p dbgen.AuthProvider, lc dbgen.ProviderConnection, leaseToken uuid.UUID, scopes []string, ee *endpointError, outcome *error) error {
+	switch {
+	case ee.Unavailable:
+		s.Log.InfoContext(ctx, "auth provider narrowed refresh failed", "provider", p.Slug, "error", ee.Code, "status", ee.Status)
+		*outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: ee.Code}
+		return q.ReleaseProviderRefreshLease(ctx, dbgen.ReleaseProviderRefreshLeaseParams{ID: lc.ID, Token: uuid.NullUUID{UUID: leaseToken, Valid: true}})
+	case ee.Code == "invalid_scope":
+		s.Log.WarnContext(ctx, "auth provider refused a narrowed refresh: turn narrowing off for it, or fix the scopes",
+			"provider", p.Slug, "scopes", scopes)
+		*outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: "narrowing_refused"}
+		return q.ReleaseProviderRefreshLease(ctx, dbgen.ReleaseProviderRefreshLeaseParams{ID: lc.ID, Token: uuid.NullUUID{UUID: leaseToken, Valid: true}})
+	default:
+		*outcome = errReconsent
+		return s.markReconsent(ctx, q, p, lc, ee.Code)
 	}
-	if err != nil {
-		return "", err
+}
+
+func (s *Service) logExtraNarrowedScopes(ctx context.Context, slug string, asked, answered []string) {
+	for _, got := range answered {
+		if !slices.Contains(asked, got) {
+			s.Log.InfoContext(ctx, "auth provider answered a narrowed refresh with more scopes than asked", "provider", slug,
+				"asked", asked, "answered", answered)
+			return
+		}
 	}
-	if pending != nil {
-		s.narrow.put(pendingKey, pending.token, pending.expires, s.now())
-	}
-	return token, outcome
 }

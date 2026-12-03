@@ -160,8 +160,11 @@ func (rc *request) forward(kind string, o gateways.Offer, args json.RawMessage, 
 			}
 		}
 	}
-	if kind == upstream.KindTool && !rc.liveTool(o, nil) {
-		return
+	if rc.needsPostCredLiveCheck(kind, o, cred, secret != nil) {
+		if !rc.liveTool(o, nil) {
+			return
+		}
+		rc.toolChecked = true
 	}
 	rc.captureCall(o, args, target, token, cred)
 	if kind == upstream.KindTool {
@@ -175,7 +178,7 @@ func (rc *request) forward(kind string, o gateways.Offer, args json.RawMessage, 
 	if kind == upstream.KindTool && !rc.prepareApproval(o, args, again, &target, &fwd, rec) {
 		return
 	}
-	_, streaming := rc.wantsStream()
+	progress, streaming := rc.wantsStream()
 	if kind == upstream.KindTool {
 		// Decided AFTER prepareApproval: a governed (approval-required) call is
 		// never negotiated. A streamed request is out of this first scope.
@@ -188,7 +191,7 @@ func (rc *request) forward(kind string, o gateways.Offer, args json.RawMessage, 
 			defer rc.abandonTask()
 		}
 	}
-	if progress, ok := rc.wantsStream(); ok && kind == upstream.KindTool {
+	if streaming && kind == upstream.KindTool {
 		var st *stream
 		fwd.OnAdmitted = func() {
 			if st == nil {
@@ -209,7 +212,14 @@ func (rc *request) forward(kind string, o gateways.Offer, args json.RawMessage, 
 		}
 		target.MaxBody = maxStreamBytes
 	}
+	if rc.h.Approvals != nil && kind == upstream.KindTool {
+		rc.toolChecked = true
+	}
 	rc.forwardCall(o, rec, cred, target, fwd)
+}
+
+func (rc *request) needsPostCredLiveCheck(kind string, o gateways.Offer, cred *providers.Credential, hasSecret bool) bool {
+	return kind == upstream.KindTool && (cred != nil || hasSecret || machineMode(o) || rc.h.Approvals == nil)
 }
 
 // forwardCall makes the call and answers with its outcome.
@@ -282,8 +292,16 @@ func (rc *request) forwardCall(o gateways.Offer, rec calls.Call, cred *providers
 // MaxResponseBytes) and records the exchange.
 func (rc *request) relay(rec calls.Call, result any, isError bool) {
 	encoded, err := json.Marshal(result)
+	shaped := false
 	if err == nil {
-		encoded, err = scrubMetaFor(encoded, rc.modern)
+		if rc.modern && rc.capture == nil {
+			// Single JSON object pass: scrub upstream _meta keys and add modern
+			// envelope fields together (#136).
+			encoded, err = rc.scrubAndShapeRaw(encoded)
+			shaped = true
+		} else {
+			encoded, err = scrubMetaFor(encoded, rc.modern)
+		}
 	}
 	for _, tok := range rc.scrub {
 		if err == nil && tok != "" {
@@ -297,7 +315,12 @@ func (rc *request) relay(rec calls.Call, result any, isError bool) {
 		return
 	}
 	rc.captureResult(encoded)
-	n := rc.reply(json.RawMessage(encoded))
+	var n int64
+	if shaped {
+		n = rc.replyRaw(json.RawMessage(encoded))
+	} else {
+		n = rc.reply(json.RawMessage(encoded))
+	}
 	rec.Outcome = calls.OutcomeOK
 	if isError {
 		rec.Outcome = calls.OutcomeToolError

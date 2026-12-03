@@ -141,7 +141,25 @@ SELECT c.id, c.occurred_at, c.request_id, c.method, c.exposed_name, c.gateway_id
        (COALESCE(c.oauth_client_kind, og.client_kind, '') = 'metadata')::bool AS oauth_client_verified,
        c.gateway_team_id, c.server_team_id,
        COALESCE(p.by_gateway, false)::bool AS payload_by_gateway, COALESCE(p.by_server, false)::bool AS payload_by_server
-FROM mcp_calls c
+FROM (
+    SELECT c.id, c.occurred_at, c.request_id, c.method, c.exposed_name, c.gateway_id, c.gateway_slug, c.gateway_name, c.gateway_team_id, c.server_id, c.server_slug, c.server_name, c.server_team_id, c.capability_id, c.principal_kind, c.user_id, c.api_key_id, c.client_name, c.outcome, c.error_class, c.latency_ms, c.request_bytes, c.response_bytes, c.service_account_id, c.service_account_name, c.service_account_team_id, c.oauth_grant_id, c.oauth_client_name, c.key_name, c.oauth_client_kind, c.provider_slug, c.identity_sent, c.agent_id, c.agent_name, c.via_platform_id, c.via_platform_name, c.person_present, c.trace_id, c.tool_class
+    FROM mcp_calls c
+    WHERE ($1::uuid IS NULL
+           OR c.gateway_team_id = $1::uuid OR c.server_team_id = $1::uuid
+           OR c.service_account_team_id = $1::uuid)
+      AND ($2::uuid IS NULL OR c.gateway_id = $2::uuid)
+      AND ($3::uuid IS NULL OR c.server_id = $3::uuid)
+      AND ($4::uuid IS NULL OR c.user_id = $4::uuid)
+      AND ($5::uuid IS NULL OR c.service_account_id = $5::uuid)
+      AND ($6::text IS NULL OR c.outcome = $6::text)
+      AND ($7::bool IS NULL OR c.identity_sent = $7::bool)
+      AND ($8::timestamptz IS NULL OR c.occurred_at >= $8::timestamptz)
+      AND ($9::timestamptz IS NULL OR c.occurred_at < $9::timestamptz)
+      AND ($10::bigint IS NULL OR c.id < $10::bigint)
+      AND ($11::bigint IS NULL OR c.id = $11::bigint)
+    ORDER BY c.id DESC
+    LIMIT $12
+) c
 LEFT JOIN mcp_call_payloads p ON p.call_id = c.id
 LEFT JOIN gateways g ON g.id = c.gateway_id
 LEFT JOIN mcp_servers s ON s.id = c.server_id
@@ -151,21 +169,7 @@ LEFT JOIN service_account_keys sk ON sk.id = c.api_key_id AND c.principal_kind =
 LEFT JOIN service_accounts sa ON sa.id = c.service_account_id
 LEFT JOIN teams st ON st.id = c.service_account_team_id
 LEFT JOIN oauth_grants og ON og.id = c.oauth_grant_id AND c.principal_kind = 'oauth' AND c.oauth_client_kind IS NULL
-WHERE ($1::uuid IS NULL
-       OR c.gateway_team_id = $1::uuid OR c.server_team_id = $1::uuid
-       OR c.service_account_team_id = $1::uuid)
-  AND ($2::uuid IS NULL OR c.gateway_id = $2::uuid)
-  AND ($3::uuid IS NULL OR c.server_id = $3::uuid)
-  AND ($4::uuid IS NULL OR c.user_id = $4::uuid)
-  AND ($5::uuid IS NULL OR c.service_account_id = $5::uuid)
-  AND ($6::text IS NULL OR c.outcome = $6::text)
-  AND ($7::bool IS NULL OR c.identity_sent = $7::bool)
-  AND ($8::timestamptz IS NULL OR c.occurred_at >= $8::timestamptz)
-  AND ($9::timestamptz IS NULL OR c.occurred_at < $9::timestamptz)
-  AND ($10::bigint IS NULL OR c.id < $10::bigint)
-  AND ($11::bigint IS NULL OR c.id = $11::bigint)
 ORDER BY c.id DESC
-LIMIT $12
 `
 
 type ListMCPCallsParams struct {

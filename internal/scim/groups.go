@@ -114,11 +114,15 @@ func (s *Service) groups(r *http.Request, p Principal, rawID, base string) (int,
 		if err != nil {
 			return 0, nil, notFound(err)
 		}
-		members, err := s.q.ListSCIMGroupMembers(ctx, []uuid.UUID{g.ID})
-		if err != nil {
-			return 0, nil, err
+		withMembers := !excludesMembers(r)
+		var members []dbgen.ListSCIMGroupMembersRow
+		if withMembers {
+			members, err = s.q.ListSCIMGroupMembers(ctx, []uuid.UUID{g.ID})
+			if err != nil {
+				return 0, nil, err
+			}
 		}
-		return http.StatusOK, groupView(g, members, !excludesMembers(r), base), nil
+		return http.StatusOK, groupView(g, members, withMembers, base), nil
 	case http.MethodPut, http.MethodPatch:
 		out, err := s.updateGroup(ctx, r, p, id, base)
 		return http.StatusOK, out, err

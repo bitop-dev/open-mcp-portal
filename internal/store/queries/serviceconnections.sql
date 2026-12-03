@@ -36,20 +36,31 @@ WHERE id = $1 RETURNING *;
 UPDATE service_connections SET status = 'active', scopes = @scopes, account_label = @account_label,
 access_token_cipher = @access_token_cipher, refresh_token_cipher = @refresh_token_cipher,
 expires_at = @expires_at, connected_by = @connected_by, connected_at = now(), last_error_class = NULL,
+refresh_lease_token = NULL, refresh_lease_until = NULL,
 revision = revision + 1, generation = generation + 1, updated_at = now()
 WHERE id = @id RETURNING *;
 
 -- name: RefreshServiceConnectionTokens :one
 UPDATE service_connections SET scopes = @scopes, access_token_cipher = @access_token_cipher,
-refresh_token_cipher = @refresh_token_cipher, expires_at = @expires_at, refreshed_at = now(), updated_at = now()
+refresh_token_cipher = @refresh_token_cipher, expires_at = @expires_at, refreshed_at = now(),
+refresh_lease_token = NULL, refresh_lease_until = NULL, updated_at = now()
 WHERE id = @id RETURNING *;
 
 -- name: RotateServiceConnectionRefresh :exec
-UPDATE service_connections SET refresh_token_cipher = @refresh_token_cipher, refreshed_at = now() WHERE id = @id;
+UPDATE service_connections SET refresh_token_cipher = @refresh_token_cipher, refreshed_at = now(),
+refresh_lease_token = NULL, refresh_lease_until = NULL WHERE id = @id;
+
+-- name: ClaimServiceRefreshLease :exec
+UPDATE service_connections SET refresh_lease_token = @token, refresh_lease_until = @until WHERE id = @id;
+
+-- name: ReleaseServiceRefreshLease :exec
+UPDATE service_connections SET refresh_lease_token = NULL, refresh_lease_until = NULL
+WHERE id = @id AND refresh_lease_token = @token;
 
 -- name: MarkServiceConnectionReconsent :exec
 UPDATE service_connections SET status = 'needs_reconsent', access_token_cipher = NULL, refresh_token_cipher = NULL,
-last_error_class = @last_error_class, generation = generation + 1, revision = revision + 1, updated_at = now()
+last_error_class = @last_error_class, refresh_lease_token = NULL, refresh_lease_until = NULL,
+generation = generation + 1, revision = revision + 1, updated_at = now()
 WHERE id = @id;
 
 -- name: TouchServiceConnection :exec

@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ncecere/open-mcp-portal/internal/observability"
 	"github.com/ncecere/open-mcp-portal/internal/secrets"
-	"github.com/ncecere/open-mcp-portal/internal/store"
 )
 
 // Sealer provides history/watermark sealing and owner-directed recovery.
@@ -102,42 +101,70 @@ func (s Sealer) Batch(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-// Loop elects one leader per pass; all SQL and hashing stays within the local
-// database transaction. Incarnation checks and safety sweeps run here; owner
-// rebase/rebind operations remain explicit commands.
+// Loop elects one leader and retains its advisory-lock session across ticks so
+// replicas do not open a fresh Postgres connection every second (#137). All SQL
+// and hashing stay within the local database transaction.
 func (s Sealer) Loop(ctx context.Context, log *slog.Logger, boxes ...*secrets.Box) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	var leader *pgx.Conn
+	defer func() { closeConn(ctx, leader) }()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			s.observeCheckpointState(ctx)
-			release, ok, err := store.TryAdvisoryLockText(ctx, s.Pool, "omp.auditstream")
-			if err != nil {
-				log.Error("audit stream leadership failed", "error", err)
-				continue
-			}
-			if !ok {
-				continue
+			if leader == nil {
+				c, err := pgx.ConnectConfig(ctx, s.Pool.Config().ConnConfig.Copy())
+				if err != nil {
+					if ctx.Err() == nil {
+						log.Error("audit stream leadership failed", "error", err)
+					}
+					continue
+				}
+				var got bool
+				err = c.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended('omp.auditstream',0))`).Scan(&got)
+				if err == nil && got {
+					leader = c
+				} else {
+					closeConn(ctx, c)
+					if err != nil && ctx.Err() == nil {
+						log.Error("audit stream leadership failed", "error", err)
+					}
+					continue
+				}
 			}
 			var passTip int64
-			if err := s.Pool.QueryRow(ctx, `SELECT last_seq FROM omp_audit.state WHERE singleton`).Scan(&passTip); err != nil {
-				release()
-				log.Error("audit stream tip read failed", "error", err)
+			if err := leader.QueryRow(ctx, `SELECT last_seq FROM omp_audit.state WHERE singleton`).Scan(&passTip); err != nil {
+				if ctx.Err() == nil {
+					log.Error("audit stream tip read failed", "error", err)
+				}
+				closeConn(ctx, leader)
+				leader = nil
 				continue
 			}
-			_, err = s.Batch(ctx)
+			var err error
+			// Drain backlog up to 10 full batches per tick (#137).
+			for range 10 {
+				var n int64
+				n, err = s.Batch(ctx)
+				if err != nil || n < 500 || ctx.Err() != nil {
+					break
+				}
+			}
 			if err == nil {
 				_, err = s.Sweep(ctx)
 			}
 			if err == nil && len(boxes) > 0 {
 				err = s.checkpointIfDue(ctx, boxes[0], time.Now(), 10000, 15*time.Minute)
 			}
-			release()
-			if err != nil && !s.staleBatch(ctx, err, passTip) {
+			if err != nil && ctx.Err() == nil && !s.staleBatch(ctx, err, passTip) {
 				log.Error("audit stream batch failed", "error", err)
+			}
+			if leader.IsClosed() {
+				closeConn(ctx, leader)
+				leader = nil
 			}
 			var lag float64
 			if err := s.Pool.QueryRow(ctx, lagQuery).Scan(&lag); err == nil {

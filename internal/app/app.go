@@ -203,6 +203,7 @@ func Run(ctx context.Context, mode string, cfg config.Config, log *slog.Logger) 
 	stopLoops()
 	shutdownErr := shutdown(cfg, log, health, servers...)
 	waitLoops(&loopWG, cfg.ShutdownTimeout, log)
+	deps.Registry.Client().CloseIdleConnections()
 	return errors.Join(serveErr, shutdownErr)
 }
 
@@ -335,7 +336,8 @@ func NewDeps(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (httpapi.D
 	// the allowlist (the deployment's entries plus the platform admins').
 	nets := registry.NewNetworks(pool, cfg.UpstreamAllowedNetworks, log)
 	client := &upstream.Client{AllowPrivate: cfg.AllowPrivateUpstreams(), Networks: nets, Log: log, Eras: upstream.NewEraCache(),
-		OnCircuitState: func(t upstream.Target, state float64) { observability.ObserveServerCircuit(t.ServerSlug, state) }}
+		PoolConnections: cfg.UpstreamConnectionPooling,
+		OnCircuitState:  func(t upstream.Target, state float64) { observability.ObserveServerCircuit(t.ServerSlug, state) }}
 	pep, err := peppers(cfg)
 	if err != nil {
 		return httpapi.Deps{}, err
@@ -402,7 +404,7 @@ func NewDeps(cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) (httpapi.D
 	gws.AccessNotice = notify.AccessNotice
 	callSvc := calls.New(pool)
 	ret := retention.New(pool, retention.Config{Interval: cfg.RetentionInterval, BatchSize: int32(cfg.RetentionBatchSize)}, log)
-	ret.Hooks = []retention.Hook{provs.Cleanup, pers.Cleanup, rates.Cleanup, func(ctx context.Context) (int64, error) {
+	ret.Hooks = []retention.Hook{provs.Cleanup, pers.Cleanup, rates.Cleanup, as.Cleanup, func(ctx context.Context) (int64, error) {
 		return gws.CleanupGrants(ctx, int32(cfg.RetentionBatchSize))
 	}, func(ctx context.Context) (int64, error) {
 		return notifier.Purge(ctx, int32(cfg.RetentionBatchSize), func(kind string, n int64) {

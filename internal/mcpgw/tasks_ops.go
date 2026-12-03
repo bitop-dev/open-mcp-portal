@@ -185,18 +185,13 @@ func (rc *request) task() {
 // taskOffer re-resolves the offer a task was created from and requires it to
 // be identical and currently allowed. Anything else is the uniform not-found.
 func (rc *request) taskOffer(b mcptasks.Binding, rec *calls.Call) (gateways.Offer, bool) {
-	offers, err := rc.offers(upstream.KindTool)
+	o, ok, err := rc.offer(b.CapabilityID)
 	if err != nil {
 		rc.internal(err)
 		return gateways.Offer{}, false
 	}
-	for _, o := range offers {
-		if o.Capability.ID == b.CapabilityID && o.ExposedName == b.ExposedName {
-			if sameOffer(o, b) && rc.gateway.ID == b.GatewayID {
-				return o, true
-			}
-			break
-		}
+	if ok && o.Allowed && o.ExposedName == b.ExposedName && sameOffer(o, b) && rc.gateway.ID == b.GatewayID {
+		return o, true
 	}
 	rc.taskNotFound(*rec, "task_binding_changed")
 	return gateways.Offer{}, false

@@ -51,13 +51,47 @@ type compiledSchema struct {
 	noAdditional      bool
 }
 
+func (c *compiledSchema) setNumber(k string, n *decimal) {
+	if c.numbers == nil {
+		c.numbers = map[string]*decimal{}
+	}
+	c.numbers[k] = n
+}
+
+func (c *compiledSchema) setLength(k string, n int) {
+	if c.lengths == nil {
+		c.lengths = map[string]int{}
+	}
+	c.lengths[k] = n
+}
+
+func (s *compiledSchema) validArray(x []any, w *workBudget) bool {
+	var seen map[string]bool
+	if s.unique {
+		seen = make(map[string]bool, len(x))
+	}
+	for _, v := range x {
+		if s.unique {
+			key, ok := valueKey(v, w)
+			if !ok || seen[key] {
+				return false
+			}
+			seen[key] = true
+		}
+		if s.items != nil && !s.items.valid(v, w) {
+			return false
+		}
+	}
+	return true
+}
+
 // Deliberately closed keyword set. No refs, compositions, conditionals,
 // dependencies, unevaluated*, patternProperties, or formats.
 func compileSchema(s map[string]json.RawMessage, depth int, w *workBudget) (*compiledSchema, bool) {
 	if depth > 16 || !spend(&w.schema, 1) {
 		return nil, false
 	}
-	c := &compiledSchema{numbers: map[string]*decimal{}, lengths: map[string]int{}}
+	c := &compiledSchema{}
 	for k, v := range s {
 		if annotation(k) {
 			continue
@@ -113,13 +147,13 @@ func compileSchema(s map[string]json.RawMessage, depth int, w *workBudget) (*com
 			if err != nil || !ok || (k == "multipleOf" && n.rat.Sign() <= 0) {
 				return nil, false
 			}
-			c.numbers[k] = n
+			c.setNumber(k, n)
 		case "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties":
 			n, err := strconv.ParseInt(string(v), 10, 32)
 			if err != nil || n < 0 {
 				return nil, false
 			}
-			c.lengths[k] = int(n)
+			c.setLength(k, int(n))
 		case "pattern":
 			var p string
 			if string(v) == "null" || json.Unmarshal(v, &p) != nil || len(p) > 4096 {
@@ -278,21 +312,8 @@ func (s *compiledSchema) valid(v any, w *workBudget) bool {
 			return false
 		}
 	case []any:
-		if !length("minItems", "maxItems", len(x)) {
+		if !length("minItems", "maxItems", len(x)) || !s.validArray(x, w) {
 			return false
-		}
-		seen := map[string]bool{}
-		for _, v := range x {
-			if s.unique {
-				key, ok := valueKey(v, w)
-				if !ok || seen[key] {
-					return false
-				}
-				seen[key] = true
-			}
-			if s.items != nil && !s.items.valid(v, w) {
-				return false
-			}
 		}
 	case map[string]any:
 		if !length("minProperties", "maxProperties", len(x)) || !spend(&w.validation, len(s.required)) {

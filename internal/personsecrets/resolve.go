@@ -75,8 +75,10 @@ func (s *Service) Resolve(ctx context.Context, cc CallContext) (Secret, error) {
 		s.log.WarnContext(ctx, "a person secret can't be decrypted with the current ENCRYPTION_KEY", "secret_id", ps.ID)
 		return Secret{}, s.need(ctx, cc, cfg, origin, ReasonRejected)
 	}
-	if err := s.q.TouchPersonSecret(ctx, ps.ID); err != nil {
-		s.log.WarnContext(ctx, "could not record a person secret's use", "secret_id", ps.ID, "err", err)
+	if store.TouchDue(ps.LastUsedAt) {
+		if err := s.q.TouchPersonSecret(ctx, ps.ID); err != nil {
+			s.log.WarnContext(ctx, "could not record a person secret's use", "secret_id", ps.ID, "err", err)
+		}
 	}
 	return Secret{Value: string(plain), Placement: cfg.Placement, Name: cfg.Name, Prefix: cfg.Prefix, ID: ps.ID, Sealed: ps.SecretCipher}, nil
 }

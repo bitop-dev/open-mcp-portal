@@ -164,8 +164,8 @@ func (s *Service) Credential(ctx context.Context, req *registry.Requirement, cc 
 		} else if err != nil {
 			return Credential{}, err
 		}
-		if err := s.q.TouchProviderConnection(ctx, c.ID); err != nil {
-			s.Log.WarnContext(ctx, "could not record a connection's use", "err", err)
+		if store.TouchDue(c.LastUsedAt) {
+			s.touchProviderConnection(ctx, c.ID)
 		}
 		return Credential{Provider: prov, AccessToken: token, Resource: deref(p.Resource), Refreshable: true, Narrowed: true}, nil
 	}
@@ -187,10 +187,16 @@ func (s *Service) Credential(ctx context.Context, req *registry.Requirement, cc 
 		}
 		return Credential{}, s.needConsent(ctx, prov, req.Scopes, cc, ReasonNeedsReconsent)
 	}
-	if err := s.q.TouchProviderConnection(ctx, c.ID); err != nil {
-		s.Log.WarnContext(ctx, "could not record a connection's use", "err", err)
+	if store.TouchDue(c.LastUsedAt) {
+		s.touchProviderConnection(ctx, c.ID)
 	}
 	return Credential{Provider: prov, AccessToken: token, Resource: deref(p.Resource), Refreshable: c.RefreshTokenCipher != nil}, nil
+}
+
+func (s *Service) touchProviderConnection(ctx context.Context, id uuid.UUID) {
+	if err := s.q.TouchProviderConnection(ctx, id); err != nil {
+		s.Log.WarnContext(ctx, "could not record a connection's use", "err", err)
+	}
 }
 
 // serverAllowed reports whether the person allowed the call's server to use
@@ -218,79 +224,7 @@ var ErrInsufficientScope = errors.New("providers: insufficient scope that consen
 // returned for one retry. Otherwise the tokens are erased (needs_reconsent,
 // provider_connection.refresh_failed with reason upstream_rejected) and a
 // *ConsentNeeded returned.
-func (s *Service) UpstreamRejected(ctx context.Context, req *registry.Requirement, cc CallContext, used Credential, mayRefresh bool) (Credential, error) {
-	p, err := s.q.GetAuthProvider(ctx, req.Provider.ID)
-	if errors.Is(store.NotFound(err), store.ErrNotFound) {
-		return Credential{}, ErrProviderDisabled
-	} else if err != nil {
-		return Credential{}, err
-	}
-	prov := registry.ProviderOf(p)
-	var out Credential
-	var outcome error
-	err = store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		c, err := q.LockProviderConnection(ctx, dbgen.LockProviderConnectionParams{UserID: cc.User.ID, ProviderID: p.ID})
-		if errors.Is(store.NotFound(err), store.ErrNotFound) {
-			outcome = errReconsent
-			return nil
-		} else if err != nil {
-			return err
-		}
-		if c.Status != StatusActive {
-			outcome = errReconsent
-			return nil
-		}
-		if used.Narrowed || narrows(p, c, req.Scopes) {
-			// Fail closed: never return or overwrite with the stored broader
-			// token when retrying a narrowed credential (#116).
-			outcome = &UnavailableError{Provider: prov, Code: "refresh_failed"}
-			return nil
-		}
-		current, err := s.open(c.ID, "access", c.AccessTokenCipher)
-		if err == nil && mayRefresh && current != "" && current != used.AccessToken {
-			// Another request refreshed it meanwhile.
-			out = Credential{Provider: prov, AccessToken: current, Resource: deref(p.Resource), Refreshable: c.RefreshTokenCipher != nil}
-			return nil
-		}
-		rt, err := s.open(c.ID, "refresh", c.RefreshTokenCipher)
-		if !mayRefresh || err != nil || rt == "" {
-			outcome = errReconsent
-			return s.markReconsent(ctx, q, p, c, "upstream_rejected")
-		}
-		tok, ee, err := s.refreshInTransaction(ctx, q, p, rt, nil)
-		if err != nil {
-			return err
-		}
-		observeRefresh(p.Slug, endpointOutcome(ee))
-		if ee != nil {
-			if ee.Unavailable {
-				outcome = &UnavailableError{Provider: prov, Code: ee.Code}
-				return nil
-			}
-			outcome = errReconsent
-			return s.markReconsent(ctx, q, p, c, "upstream_rejected")
-		}
-		row, err := s.storeRefreshed(ctx, q, c, tok)
-		if err != nil {
-			return err
-		}
-		access, err := s.open(row.ID, "access", row.AccessTokenCipher)
-		if err != nil {
-			return err
-		}
-		out = Credential{Provider: prov, AccessToken: access, Resource: deref(p.Resource), Refreshable: row.RefreshTokenCipher != nil}
-		return nil
-	})
-	switch {
-	case err != nil:
-		return Credential{}, err
-	case errors.Is(outcome, errReconsent):
-		return Credential{}, s.needConsent(ctx, prov, req.Scopes, cc, ReasonNeedsReconsent)
-	case outcome != nil:
-		return Credential{}, outcome
-	}
-	return out, nil
-}
+// UpstreamRejected is implemented in refresh_lease.go.
 
 func endpointOutcome(ee *endpointError) error {
 	switch {
@@ -435,53 +369,7 @@ func (s *Service) refreshConnection(ctx context.Context, p dbgen.AuthProvider, c
 	return s.refreshConnectionAhead(ctx, p, conn, RefreshAhead)
 }
 
-// refreshConnectionAhead is refreshConnection for a token expiring within
-// ahead (the background refresh looks further ahead than a call does).
-func (s *Service) refreshConnectionAhead(ctx context.Context, p dbgen.AuthProvider, conn dbgen.ProviderConnection, ahead time.Duration) (dbgen.ProviderConnection, error) {
-	var out dbgen.ProviderConnection
-	var outcome error
-	err := store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		c, err := q.LockProviderConnectionByID(ctx, conn.ID)
-		if errors.Is(store.NotFound(err), store.ErrNotFound) {
-			outcome = errReconsent
-			return nil
-		} else if err != nil {
-			return err
-		}
-		switch {
-		case c.Status != StatusActive:
-			outcome = errReconsent
-			return nil
-		case c.ExpiresAt == nil || !c.ExpiresAt.Before(s.now().Add(ahead)):
-			out = c // another request refreshed it meanwhile
-			return nil
-		}
-		rt, err := s.open(c.ID, "refresh", c.RefreshTokenCipher)
-		if err != nil || rt == "" {
-			outcome = errReconsent
-			return s.markReconsent(ctx, q, p, c, "expired")
-		}
-		tok, ee, err := s.refreshInTransaction(ctx, q, p, rt, nil)
-		if err != nil {
-			return err
-		}
-		if ee != nil {
-			if ee.Unavailable {
-				s.Log.InfoContext(ctx, "auth provider refresh failed", "provider", p.Slug, "error", ee.Code, "status", ee.Status)
-				outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: ee.Code}
-				return nil
-			}
-			outcome = errReconsent
-			return s.markReconsent(ctx, q, p, c, ee.Code)
-		}
-		out, err = s.storeRefreshed(ctx, q, c, tok)
-		return err
-	})
-	if err != nil {
-		return out, err
-	}
-	return out, outcome
-}
+// refreshConnectionAhead is implemented in refresh_lease.go.
 
 // storeRefreshed saves a refresh's answer (a rotated refresh token replaces
 // the old one).

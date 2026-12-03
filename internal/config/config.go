@@ -141,6 +141,10 @@ type Config struct {
 	// (UPSTREAM_ALLOWED_NETWORKS), shown read-only next to the platform
 	// admins' entries.
 	UpstreamAllowedNetworks []netpolicy.Entry
+	// UpstreamConnectionPooling enables opt-in reuse of guarded upstream
+	// HTTP/2 transports keyed by (origin, TLS identity, policy revision).
+	// Off by default (decision 95, #105).
+	UpstreamConnectionPooling bool
 
 	// RequestsPerMinute limits each signed-in person's /v1 requests;
 	// LoginAttemptsPerMinute limits sign-in attempts per client address.

@@ -41,7 +41,25 @@ SELECT c.id, c.occurred_at, c.request_id, c.method, c.exposed_name, c.gateway_id
        (COALESCE(c.oauth_client_kind, og.client_kind, '') = 'metadata')::bool AS oauth_client_verified,
        c.gateway_team_id, c.server_team_id,
        COALESCE(p.by_gateway, false)::bool AS payload_by_gateway, COALESCE(p.by_server, false)::bool AS payload_by_server
-FROM mcp_calls c
+FROM (
+    SELECT c.*
+    FROM mcp_calls c
+    WHERE (sqlc.narg(team_id)::uuid IS NULL
+           OR c.gateway_team_id = sqlc.narg(team_id)::uuid OR c.server_team_id = sqlc.narg(team_id)::uuid
+           OR c.service_account_team_id = sqlc.narg(team_id)::uuid)
+      AND (sqlc.narg(gateway_id)::uuid IS NULL OR c.gateway_id = sqlc.narg(gateway_id)::uuid)
+      AND (sqlc.narg(server_id)::uuid IS NULL OR c.server_id = sqlc.narg(server_id)::uuid)
+      AND (sqlc.narg(user_id)::uuid IS NULL OR c.user_id = sqlc.narg(user_id)::uuid)
+      AND (sqlc.narg(service_account_id)::uuid IS NULL OR c.service_account_id = sqlc.narg(service_account_id)::uuid)
+      AND (sqlc.narg(outcome)::text IS NULL OR c.outcome = sqlc.narg(outcome)::text)
+      AND (sqlc.narg(identity_sent)::bool IS NULL OR c.identity_sent = sqlc.narg(identity_sent)::bool)
+      AND (sqlc.narg(occurred_from)::timestamptz IS NULL OR c.occurred_at >= sqlc.narg(occurred_from)::timestamptz)
+      AND (sqlc.narg(occurred_to)::timestamptz IS NULL OR c.occurred_at < sqlc.narg(occurred_to)::timestamptz)
+      AND (sqlc.narg(before_id)::bigint IS NULL OR c.id < sqlc.narg(before_id)::bigint)
+      AND (sqlc.narg(call_id)::bigint IS NULL OR c.id = sqlc.narg(call_id)::bigint)
+    ORDER BY c.id DESC
+    LIMIT @page_size
+) c
 LEFT JOIN mcp_call_payloads p ON p.call_id = c.id
 LEFT JOIN gateways g ON g.id = c.gateway_id
 LEFT JOIN mcp_servers s ON s.id = c.server_id
@@ -51,18 +69,4 @@ LEFT JOIN service_account_keys sk ON sk.id = c.api_key_id AND c.principal_kind =
 LEFT JOIN service_accounts sa ON sa.id = c.service_account_id
 LEFT JOIN teams st ON st.id = c.service_account_team_id
 LEFT JOIN oauth_grants og ON og.id = c.oauth_grant_id AND c.principal_kind = 'oauth' AND c.oauth_client_kind IS NULL
-WHERE (sqlc.narg(team_id)::uuid IS NULL
-       OR c.gateway_team_id = sqlc.narg(team_id)::uuid OR c.server_team_id = sqlc.narg(team_id)::uuid
-       OR c.service_account_team_id = sqlc.narg(team_id)::uuid)
-  AND (sqlc.narg(gateway_id)::uuid IS NULL OR c.gateway_id = sqlc.narg(gateway_id)::uuid)
-  AND (sqlc.narg(server_id)::uuid IS NULL OR c.server_id = sqlc.narg(server_id)::uuid)
-  AND (sqlc.narg(user_id)::uuid IS NULL OR c.user_id = sqlc.narg(user_id)::uuid)
-  AND (sqlc.narg(service_account_id)::uuid IS NULL OR c.service_account_id = sqlc.narg(service_account_id)::uuid)
-  AND (sqlc.narg(outcome)::text IS NULL OR c.outcome = sqlc.narg(outcome)::text)
-  AND (sqlc.narg(identity_sent)::bool IS NULL OR c.identity_sent = sqlc.narg(identity_sent)::bool)
-  AND (sqlc.narg(occurred_from)::timestamptz IS NULL OR c.occurred_at >= sqlc.narg(occurred_from)::timestamptz)
-  AND (sqlc.narg(occurred_to)::timestamptz IS NULL OR c.occurred_at < sqlc.narg(occurred_to)::timestamptz)
-  AND (sqlc.narg(before_id)::bigint IS NULL OR c.id < sqlc.narg(before_id)::bigint)
-  AND (sqlc.narg(call_id)::bigint IS NULL OR c.id = sqlc.narg(call_id)::bigint)
-ORDER BY c.id DESC
-LIMIT @page_size;
+ORDER BY c.id DESC;

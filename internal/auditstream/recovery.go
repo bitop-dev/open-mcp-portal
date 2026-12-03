@@ -2,7 +2,6 @@ package auditstream
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 
@@ -256,19 +255,13 @@ func (s Sealer) sealIDs(ctx context.Context, mode string, ids []int64, expected 
 				}
 			}
 			seq++
-			rec, ch, err := NewRecord(stream, epoch, seq, previous, r)
+			extraFlags := uint8(0)
+			if mode == "sweep" {
+				extraFlags = 1
+			}
+			rec, ch, err := NewRecordWithFlags(stream, epoch, seq, previous, r, extraFlags)
 			if err != nil {
 				return err
-			}
-			if mode == "sweep" {
-				rec.Flags |= 1
-				sh := SummaryHash(r)
-				eh, err := EntryHash(r)
-				if err != nil {
-					return err
-				}
-				ch = sha256.Sum256(append(append([]byte("OMP-AUDIT-EVIDENCE\x00CHAIN\x00V2\x00"), previous[:]...), RecordBytes(stream, epoch, seq, rec.Flags, r, sh, eh)...))
-				rec.Chain = fmt.Sprintf("%x", ch)
 			}
 			previous = ch
 			records = append(records, rec)

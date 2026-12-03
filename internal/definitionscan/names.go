@@ -35,7 +35,15 @@ func ConfusableNames(ctx context.Context, names []string) []bool {
 func mixedScript(s string) bool {
 	scripts := map[string]bool{}
 	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			scripts["Latin"] = true
+			continue
+		}
 		if !unicode.IsLetter(r) {
+			continue
+		}
+		if unicode.Is(unicode.Latin, r) {
+			scripts["Latin"] = true
 			continue
 		}
 		for name, table := range unicode.Scripts {

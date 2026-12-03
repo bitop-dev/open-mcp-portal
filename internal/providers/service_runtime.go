@@ -104,21 +104,232 @@ func (s *Service) serviceCredential(ctx context.Context, req *registry.Requireme
 	if e != nil {
 		return Credential{}, e
 	}
+	// Fast read-only path for fresh/cached tokens: avoids opening a transaction
+	// and taking SELECT ... FOR UPDATE on every concurrent service call (#136).
+	if used == nil {
+		if cred, handled, err := s.serviceCredentialFast(ctx, id, req, cc); handled {
+			return cred, err
+		}
+	}
 	r := &serviceIssue{req: req, cc: cc, used: used, mayRefresh: mayRefresh}
+	for {
+		claim, err := s.serviceClaimRefresh(ctx, id, r)
+		if err != nil {
+			return Credential{}, err
+		}
+		if claim.waiting {
+			if err := sleepCtx(ctx, refreshLeasePoll); err != nil {
+				return Credential{}, err
+			}
+			continue
+		}
+		if !claim.needRefresh {
+			if r.outcome != nil {
+				return Credential{}, r.outcome
+			}
+			return r.out, nil
+		}
+		// Outbound refresh runs outside any Postgres transaction (#107).
+		var scopes []string
+		if claim.narrowed {
+			scopes = r.req.Scopes
+		}
+		tok, ee := s.refreshOutsideTx(ctx, claim.prov, claim.rt, scopes)
+		observeRefresh(claim.prov.Slug, endpointOutcome(ee))
+		err = store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
+			return s.serviceCommitRefresh(ctx, q, id, claim.leaseToken, claim.narrowed, tok, ee, r)
+		})
+		if err != nil {
+			s.releaseServiceLease(ctx, id, claim.leaseToken)
+			return Credential{}, err
+		}
+		if r.outcome != nil {
+			return Credential{}, r.outcome
+		}
+		// Never publish a token whose rotated refresh token failed to commit.
+		if r.pending != nil {
+			s.narrow.put(r.key, r.pending.token, r.pending.expires, s.now())
+		}
+		return r.out, nil
+	}
+}
+
+type serviceRefreshClaim struct {
+	rt          string
+	leaseToken  uuid.UUID
+	prov        dbgen.AuthProvider
+	narrowed    bool
+	waiting     bool
+	needRefresh bool
+}
+
+func (s *Service) serviceClaimRefresh(ctx context.Context, id uuid.UUID, r *serviceIssue) (serviceRefreshClaim, error) {
+	var claim serviceRefreshClaim
 	err := store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		return s.serviceIssueLocked(ctx, q, id, r)
+		c, e := q.LockServiceConnection(ctx, id)
+		if errors.Is(e, pgx.ErrNoRows) {
+			r.outcome = serviceRefused(ServiceConnectionMissing)
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		if r.used != nil && c.Generation != r.used.ServiceGeneration {
+			r.outcome = serviceRefused(ServiceConnectionNeedsReconsent)
+			return nil
+		}
+		p, e := s.serviceAuthorized(ctx, q, r.req, r.cc, c)
+		if e != nil {
+			return r.policyOutcome(e)
+		}
+		claim.prov = p
+		claim.narrowed = p.NarrowOnRefresh && p.Kind != KindMCPServer && len(c.RefreshTokenCipher) > 0 && len(r.req.Scopes) > 0
+		r.key = serviceNarrowKey(c, r.req.Scopes)
+		if claim.narrowed && r.used == nil {
+			if token, ok := s.narrow.get(r.key, s.now()); ok {
+				r.out = serviceCredentialOf(p, c, token, true)
+				if store.TouchDue(c.LastUsedAt) {
+					return q.TouchServiceConnection(ctx, c.ID)
+				}
+				return nil
+			}
+		}
+		refresh := claim.narrowed || c.ExpiresAt != nil && c.ExpiresAt.Before(s.now().Add(RefreshAhead))
+		if r.used != nil {
+			refresh, e = s.serviceRejectedRefresh(ctx, q, p, c, r)
+			if e != nil || r.outcome != nil {
+				return e
+			}
+		}
+		if !refresh {
+			return s.serviceFinalizeNoRefresh(ctx, q, p, c, claim.narrowed, r)
+		}
+		if s.leaseActive(c.RefreshLeaseUntil) {
+			claim.waiting = true
+			return nil
+		}
+		refreshToken, e := s.serviceOpen(c.ID, "refresh", c.RefreshTokenCipher)
+		if e != nil || refreshToken == "" {
+			r.outcome = serviceRefused(ServiceConnectionNeedsReconsent)
+			return s.serviceReconsent(ctx, q, p, c, "expired")
+		}
+		claim.rt, claim.leaseToken, claim.needRefresh = refreshToken, uuid.New(), true
+		until := s.now().Add(refreshLeaseDuration)
+		return q.ClaimServiceRefreshLease(ctx, dbgen.ClaimServiceRefreshLeaseParams{
+			ID: c.ID, Token: uuid.NullUUID{UUID: claim.leaseToken, Valid: true}, Until: &until,
+		})
 	})
-	if err != nil {
-		return Credential{}, err
+	return claim, err
+}
+
+func (s *Service) serviceCredentialFast(ctx context.Context, id uuid.UUID, req *registry.Requirement, cc ServiceCallContext) (Credential, bool, error) {
+	c, e := s.q.GetServiceConnection(ctx, id)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return Credential{}, true, serviceRefused(ServiceConnectionMissing)
 	}
-	if r.outcome != nil {
-		return Credential{}, r.outcome
+	if e != nil {
+		return Credential{}, true, e
 	}
-	// Never publish a token whose rotated refresh token failed to commit.
-	if r.pending != nil {
-		s.narrow.put(r.key, r.pending.token, r.pending.expires, s.now())
+	p, e := s.serviceAuthorized(ctx, s.q, req, cc, c)
+	if e != nil {
+		if servicePolicyRefusal(e) {
+			return Credential{}, true, e
+		}
+		return Credential{}, true, e
 	}
-	return r.out, nil
+	narrowed := p.NarrowOnRefresh && p.Kind != KindMCPServer && len(c.RefreshTokenCipher) > 0 && len(req.Scopes) > 0
+	if narrowed {
+		key := serviceNarrowKey(c, req.Scopes)
+		if token, ok := s.narrow.get(key, s.now()); ok {
+			if store.TouchDue(c.LastUsedAt) {
+				_ = s.q.TouchServiceConnection(ctx, c.ID)
+			}
+			return serviceCredentialOf(p, c, token, true), true, nil
+		}
+		return Credential{}, false, nil
+	}
+	if c.ExpiresAt != nil && c.ExpiresAt.Before(s.now().Add(RefreshAhead)) {
+		return Credential{}, false, nil
+	}
+	token, e := s.serviceOpen(c.ID, "access", c.AccessTokenCipher)
+	if e != nil || token == "" {
+		return Credential{}, false, nil
+	}
+	if store.TouchDue(c.LastUsedAt) {
+		_ = s.q.TouchServiceConnection(ctx, c.ID)
+	}
+	return serviceCredentialOf(p, c, token, false), true, nil
+}
+
+func (s *Service) serviceFinalizeNoRefresh(ctx context.Context, q *dbgen.Queries, p dbgen.AuthProvider, c dbgen.ServiceConnection, narrowed bool, r *serviceIssue) error {
+	if r.out.AccessToken == "" && narrowed {
+		// A narrowed call is never sent the stored token, which holds every
+		// scope the connection was granted (issue #107).
+		r.outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: "refresh_failed"}
+		return nil
+	}
+	if r.out.AccessToken == "" {
+		token, e := s.serviceOpen(c.ID, "access", c.AccessTokenCipher)
+		if e != nil || token == "" {
+			r.outcome = serviceRefused(ServiceConnectionNeedsReconsent)
+			return s.serviceReconsent(ctx, q, p, c, "config")
+		}
+		r.out = serviceCredentialOf(p, c, token, false)
+	}
+	if store.TouchDue(c.LastUsedAt) {
+		return q.TouchServiceConnection(ctx, c.ID)
+	}
+	return nil
+}
+
+func (s *Service) serviceCommitRefresh(ctx context.Context, q *dbgen.Queries, id, leaseToken uuid.UUID, narrowed bool, tok tokenSet, ee *endpointError, r *serviceIssue) error {
+	c, e := q.LockServiceConnection(ctx, id)
+	if errors.Is(e, pgx.ErrNoRows) {
+		r.outcome = serviceRefused(ServiceConnectionMissing)
+		return nil
+	}
+	if e != nil {
+		return e
+	}
+	p, e := s.serviceAuthorized(ctx, q, r.req, r.cc, c)
+	if e != nil {
+		_ = q.ReleaseServiceRefreshLease(ctx, dbgen.ReleaseServiceRefreshLeaseParams{ID: c.ID, Token: uuid.NullUUID{UUID: leaseToken, Valid: true}})
+		return r.policyOutcome(e)
+	}
+	if ee != nil {
+		if ee.Unavailable || narrowed && ee.Code == "invalid_scope" {
+			r.outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: "refresh_failed"}
+			return q.ReleaseServiceRefreshLease(ctx, dbgen.ReleaseServiceRefreshLeaseParams{ID: c.ID, Token: uuid.NullUUID{UUID: leaseToken, Valid: true}})
+		}
+		r.outcome = serviceRefused(ServiceConnectionNeedsReconsent)
+		return s.serviceReconsent(ctx, q, p, c, ee.Code)
+	}
+	access, e := s.serviceSeal(c.ID, "access", tok.Access)
+	if e != nil {
+		return e
+	}
+	rtct := c.RefreshTokenCipher
+	if tok.Refresh != "" {
+		rtct, e = s.serviceSeal(c.ID, "refresh", tok.Refresh)
+		if e != nil {
+			return e
+		}
+	}
+	if narrowed {
+		e = s.serviceKeepNarrowed(ctx, q, p, c, tok, rtct, r)
+	} else {
+		c, e = s.serviceStoreRefreshed(ctx, q, c, tok, access, rtct)
+	}
+	if e != nil || r.outcome != nil {
+		return e
+	}
+	// Live policy is checked again after the outbound exchange, before any
+	// credential can escape and even when this request waited for a lease.
+	if _, e = s.serviceAuthorized(ctx, q, r.req, r.cc, c); e != nil {
+		r.pending = nil
+		return r.policyOutcome(e)
+	}
+	return s.serviceFinalizeNoRefresh(ctx, q, p, c, narrowed, r)
 }
 
 // serviceAssignment names the account's assigned connection for the provider,
@@ -160,65 +371,6 @@ func (s *Service) serviceAssignment(ctx context.Context, req *registry.Requireme
 	return id, nil
 }
 
-// serviceIssueLocked is the transaction body of serviceCredential: it locks
-// the connection, authorizes, refreshes when needed (inside this transaction,
-// under the row lock) and leaves the credential in r.out or a refusal in
-// r.outcome.
-func (s *Service) serviceIssueLocked(ctx context.Context, q *dbgen.Queries, id uuid.UUID, r *serviceIssue) error {
-	c, e := q.LockServiceConnection(ctx, id)
-	if errors.Is(e, pgx.ErrNoRows) {
-		r.outcome = serviceRefused(ServiceConnectionMissing)
-		return nil
-	}
-	if e != nil {
-		return e
-	}
-	if r.used != nil && c.Generation != r.used.ServiceGeneration {
-		r.outcome = serviceRefused(ServiceConnectionNeedsReconsent)
-		return nil
-	}
-	p, e := s.serviceAuthorized(ctx, q, r.req, r.cc, c)
-	if e != nil {
-		return r.policyOutcome(e)
-	}
-	narrowed := p.NarrowOnRefresh && p.Kind != KindMCPServer && len(c.RefreshTokenCipher) > 0 && len(r.req.Scopes) > 0
-	r.key = serviceNarrowKey(c, r.req.Scopes)
-	if narrowed && r.used == nil {
-		if token, ok := s.narrow.get(r.key, s.now()); ok {
-			r.out = serviceCredentialOf(p, c, token, true)
-			return q.TouchServiceConnection(ctx, c.ID)
-		}
-	}
-	refresh := narrowed || c.ExpiresAt != nil && c.ExpiresAt.Before(s.now().Add(RefreshAhead))
-	if r.used != nil {
-		refresh, e = s.serviceRejectedRefresh(ctx, q, p, c, r)
-		if e != nil || r.outcome != nil {
-			return e
-		}
-	}
-	if refresh {
-		c, e = s.serviceRefresh(ctx, q, p, c, narrowed, r)
-		if e != nil || r.outcome != nil {
-			return e
-		}
-	}
-	if r.out.AccessToken == "" && narrowed {
-		// A narrowed call is never sent the stored token, which holds every
-		// scope the connection was granted (issue #107).
-		r.outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: "refresh_failed"}
-		return nil
-	}
-	if r.out.AccessToken == "" {
-		token, e := s.serviceOpen(c.ID, "access", c.AccessTokenCipher)
-		if e != nil || token == "" {
-			r.outcome = serviceRefused(ServiceConnectionNeedsReconsent)
-			return s.serviceReconsent(ctx, q, p, c, "config")
-		}
-		r.out = serviceCredentialOf(p, c, token, false)
-	}
-	return q.TouchServiceConnection(ctx, c.ID)
-}
-
 // serviceRejectedRefresh decides what follows the upstream rejecting r.used:
 // a refresh only when it is allowed and the stored access token is still the
 // rejected one (otherwise another call already replaced it). When a refresh is
@@ -237,60 +389,6 @@ func (s *Service) serviceRejectedRefresh(ctx context.Context, q *dbgen.Queries, 
 		return false, nil
 	}
 	return current == r.used.AccessToken, nil
-}
-
-// serviceRefresh exchanges the refresh token inside the caller's transaction,
-// stores the result, authorizes again and returns the connection as it now is.
-// A narrowed exchange leaves its token in r.out and r.pending.
-func (s *Service) serviceRefresh(ctx context.Context, q *dbgen.Queries, p dbgen.AuthProvider, c dbgen.ServiceConnection, narrowed bool, r *serviceIssue) (dbgen.ServiceConnection, error) {
-	rt, e := s.serviceOpen(c.ID, "refresh", c.RefreshTokenCipher)
-	if e != nil || rt == "" {
-		r.outcome = serviceRefused(ServiceConnectionNeedsReconsent)
-		return c, s.serviceReconsent(ctx, q, p, c, "expired")
-	}
-	var scopes []string
-	if narrowed {
-		scopes = r.req.Scopes
-	}
-	tok, ee, e := s.refreshInTransaction(ctx, q, p, rt, scopes)
-	if e != nil {
-		return c, e
-	}
-	observeRefresh(p.Slug, endpointOutcome(ee))
-	if ee != nil {
-		if ee.Unavailable || narrowed && ee.Code == "invalid_scope" {
-			r.outcome = &UnavailableError{Provider: registry.ProviderOf(p), Code: "refresh_failed"}
-			return c, nil
-		}
-		r.outcome = serviceRefused(ServiceConnectionNeedsReconsent)
-		return c, s.serviceReconsent(ctx, q, p, c, ee.Code)
-	}
-	access, e := s.serviceSeal(c.ID, "access", tok.Access)
-	if e != nil {
-		return c, e
-	}
-	rtct := c.RefreshTokenCipher
-	if tok.Refresh != "" {
-		rtct, e = s.serviceSeal(c.ID, "refresh", tok.Refresh)
-		if e != nil {
-			return c, e
-		}
-	}
-	if narrowed {
-		e = s.serviceKeepNarrowed(ctx, q, p, c, tok, rtct, r)
-	} else {
-		c, e = s.serviceStoreRefreshed(ctx, q, c, tok, access, rtct)
-	}
-	if e != nil || r.outcome != nil {
-		return c, e
-	}
-	// Live policy is checked again after the outbound exchange, before any
-	// credential can escape and even when this request waited for a lock.
-	if _, e = s.serviceAuthorized(ctx, q, r.req, r.cc, c); e != nil {
-		r.pending = nil
-		return c, r.policyOutcome(e)
-	}
-	return c, nil
 }
 
 // serviceKeepNarrowed stores only the rotated refresh token: a narrowed access

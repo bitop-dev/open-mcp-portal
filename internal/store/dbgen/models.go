@@ -963,6 +963,8 @@ type ProviderConnection struct {
 	RefreshedAt        *time.Time
 	LastUsedAt         *time.Time
 	LastErrorClass     *string
+	RefreshLeaseToken  uuid.NullUUID
+	RefreshLeaseUntil  *time.Time
 }
 
 type ProviderServerGrant struct {
@@ -1177,6 +1179,8 @@ type ServiceConnection struct {
 	Generation         int64
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	RefreshLeaseToken  uuid.NullUUID
+	RefreshLeaseUntil  *time.Time
 }
 
 type ServiceConnectionAccount struct {

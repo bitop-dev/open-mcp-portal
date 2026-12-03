@@ -198,6 +198,7 @@ var settings = []setting{
 	{key: "SESSION_TTL", apply: duration(func(c *Config) *time.Duration { return &c.SessionTTL }, 5*time.Minute, 30*24*time.Hour)},
 	{key: "TRUSTED_PROXIES", apply: trustedProxies},
 	{key: "UPSTREAM_ALLOWED_NETWORKS", apply: upstreamAllowedNetworks},
+	{key: "UPSTREAM_CONNECTION_POOLING", apply: boolean(func(c *Config) *bool { return &c.UpstreamConnectionPooling })},
 	{key: "REQUESTS_PER_MINUTE", apply: integer(func(c *Config) *int { return &c.RequestsPerMinute }, 1, 1_000_000)},
 	{key: "LOGIN_ATTEMPTS_PER_MINUTE", apply: integer(func(c *Config) *int { return &c.LoginAttemptsPerMinute }, 1, 10_000)},
 	{key: "SHUTDOWN_DELAY", apply: duration(func(c *Config) *time.Duration { return &c.ShutdownDelay }, 0, 5*time.Minute)},

@@ -62,6 +62,14 @@ type Client struct {
 	protectionOnce sync.Once
 	retryPause     func(context.Context, time.Duration) error // deterministic tests; nil uses cancellable timers
 
+	// PoolConnections reuses guarded HTTP/2 / keep-alive transports keyed by
+	// (origin, TLS identity digest, network-policy revision, timeout) when true.
+	// Off by default (decision 95, #105). Calls with Target.NoReplay always use
+	// a fresh non-pooled transport.
+	PoolConnections bool
+	poolMu          sync.Mutex
+	pool            map[transportKey]*pooledTransport
+
 	// nextID numbers the JSON-RPC requests of the modern era.
 	nextID atomic.Int64
 }

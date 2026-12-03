@@ -23,6 +23,19 @@ type CheckedNetworkPolicy interface {
 	CurrentChecked(context.Context) (*netpolicy.Policy, error)
 }
 
+// RevisionedNetworkPolicy reports a counter that changes whenever the policy
+// changes, used to key pooled upstream transports (#105).
+type RevisionedNetworkPolicy interface {
+	PolicyRevision() uint64
+}
+
+func (c *Client) policyRevision() uint64 {
+	if r, ok := c.Networks.(RevisionedNetworkPolicy); ok {
+		return r.PolicyRevision()
+	}
+	return 0
+}
+
 func (c *Client) policyChecked(ctx context.Context) (*netpolicy.Policy, error) {
 	if p, ok := c.Networks.(CheckedNetworkPolicy); ok {
 		return p.CurrentChecked(ctx)
