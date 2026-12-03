@@ -43,7 +43,10 @@ const stable = (name) => name.replace(/-[A-Za-z0-9_-]{8}(\.[a-z]+)$/, "$1");
 const add = (a, b) => ({ raw: a.raw + b.raw, gzip: a.gzip + b.gzip });
 const zero = { raw: 0, gzip: 0 };
 
-const files = fs.readdirSync(assets).map((name) => ({ name, stable: stable(name), ...size(path.join(assets, name)) }));
+const rawFiles = fs.readdirSync(assets).map((name) => ({ name, stable: stable(name), ...size(path.join(assets, name)) }));
+const stableCounts = new Map();
+for (const f of rawFiles) stableCounts.set(f.stable, (stableCounts.get(f.stable) ?? 0) + 1);
+const files = rawFiles.map((f) => ({ ...f, stable: stableCounts.get(f.stable) > 1 ? f.name : f.stable }));
 const byName = new Map(files.map((f) => [f.name, f]));
 
 const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");

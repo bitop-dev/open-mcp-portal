@@ -30,9 +30,10 @@ export function Consumers({ items, canEdit }: { items: Consumer[]; canEdit: bool
     return v.remove
       ? unwrapAudit(await api.DELETE("/v1/admin/settings/audit-consumers/{consumer}", { params }))
       : unwrapAudit(await api.PUT("/v1/admin/settings/audit-consumers/{consumer}", { params, body: { required: !v.item.required } }));
-  }, onSuccess: () => { setRegister(false); setTarget(null); setName(""); change.reset(); }, onSettled: () => {
+  }, onSuccess: () => { setRegister(false); setTarget(null); setName(""); setProfile("summary"); setRequired(false); change.reset(); }, onSettled: () => {
     void qc.invalidateQueries({ queryKey: statusKey }); void qc.invalidateQueries({ queryKey: consumerKey });
   } });
+  const liveTarget = target ? { ...target, item: items.find(i => i.name === target.item.name) ?? target.item } : null;
   return <Card title="Pull consumers" actions={canEdit ? <Button disabled={!revision.data} onClick={() => { change.reset(); setRegister(true); }}>Register consumer</Button> : undefined}>
     <ErrorAlert error={revision.error} onRetry={() => void revision.refetch()} />
     <Table stack caption="Pull consumers" columns={["Name", "Profile", "Required", "Acknowledged sequence", "Lag (records)", ...(canEdit ? ["Actions"] : [])]} empty={!items.length ? "No pull consumers registered." : undefined}>
@@ -48,8 +49,8 @@ export function Consumers({ items, canEdit }: { items: Consumer[]; canEdit: bool
       <Field label="Consumer profile"><NativeSelect value={profile} onChange={e => setProfile(e.target.value as "summary" | "full")}><option value="summary">Summary</option><option value="full">Full</option></NativeSelect></Field>
       <Checkbox label="Required" checked={required} onCheckedChange={setRequired} />
     </FormDialog>}
-    <ConfirmMutationDialog target={target} onClose={() => setTarget(null)} mutation={change} onConfirm={v => change.mutate(v)}
-      title={target?.remove ? "Remove consumer?" : "Change retention requirement?"}
+    <ConfirmMutationDialog target={liveTarget} onClose={() => setTarget(null)} mutation={change} onConfirm={v => change.mutate(v)}
+      title={liveTarget?.remove ? "Remove consumer?" : "Change retention requirement?"}
       description="Required consumers hold retention at their acknowledged sequence. Removing a consumer or making it optional releases that hold."
       confirmLabel="Confirm consumer change" />
   </Card>;

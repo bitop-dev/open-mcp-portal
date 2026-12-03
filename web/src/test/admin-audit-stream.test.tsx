@@ -157,4 +157,31 @@ describe("Admin audit stream", () => {
     expect(within(table).queryByText("Unavailable")).not.toBeInTheDocument();
     expect(within(table).getAllByRole("row")).toHaveLength(3);
   });
+  it("does not show stale-revision copy on create 409 and lets batch size be cleared without snapping to 0", async () => {
+    const u = userEvent.setup();
+    setup(status(), { "POST /v1/admin/settings/audit-sinks": () => Reply.error(409, "sink_conflict", "Sink name already exists") }); await loaded();
+    await u.click(screen.getByRole("button", { name: "Create sink" }));
+    const batch = screen.getByLabelText("Batch size");
+    await u.clear(batch);
+    expect(batch).toHaveValue(null);
+    await u.type(batch, "250");
+    await u.type(screen.getByLabelText("Name"), "Evidence");
+    await u.type(screen.getByLabelText("URL"), "https://receiver.example/audit");
+    await u.click(screen.getByRole("button", { name: "Save sink" }));
+    expect(await screen.findByText("Sink name already exists")).toBeInTheDocument();
+    expect(screen.queryByText(/Review the latest revision/)).not.toBeInTheDocument();
+  });
+  it("resets pull consumer profile and required state after creating a consumer", async () => {
+    const u = userEvent.setup();
+    setup(status(), { "POST /v1/admin/settings/audit-consumers": () => ({}) }); await loaded();
+    await u.click(screen.getByRole("button", { name: "Register consumer" }));
+    await u.type(screen.getByLabelText("Consumer name"), "C1");
+    await u.selectOptions(screen.getByLabelText("Consumer profile"), "full");
+    await u.click(screen.getByRole("checkbox", { name: "Required" }));
+    await u.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Register consumer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await u.click(screen.getByRole("button", { name: "Register consumer" }));
+    expect(screen.getByLabelText("Consumer profile")).toHaveValue("summary");
+    expect(screen.getByRole("checkbox", { name: "Required" })).not.toBeChecked();
+  });
 });

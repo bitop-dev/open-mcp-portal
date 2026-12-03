@@ -97,6 +97,8 @@ function useTrail({ routeId, params }: Location, canAdmin: boolean): BreadcrumbI
   if (routeId === "/app/notifications") return [{ label: terms.inbox, icon: icon(Inbox) }];
   if (routeId === "/app/approvals") return [{ label: "Approvals", icon: icon(Shield) }];
   if (routeId === "/app/approvals/$approvalId") return [{ label: "Approvals", render: <Link to="/approvals" /> }, { label: `Approval ${params.approvalId ?? ""}` }];
+  if (routeId === "/app/access-requests") return [{ label: "Access requests", icon: icon(KeyRound) }];
+  if (routeId === "/app/access-requests/$requestId") return [{ label: "Access requests", render: <Link to="/access-requests" /> }, { label: `Request ${params.requestId ?? ""}` }];
   if (routeId === "/app/gateways") return [{ label: terms.myGateways, icon: icon(Network) }];
   if (routeId === "/app/gateways/$gatewayId") {
     return [

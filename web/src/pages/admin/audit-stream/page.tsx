@@ -35,21 +35,22 @@ export function AdminAuditStreamPage() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: statusKey, queryFn: getStatus, refetchInterval: 60_000 });
   const [form, setForm] = useState<Sink | "new" | null>(null);
-  const [secret, setSecret] = useState<{ value: string; rotated: boolean } | null>(null);
+  const [secret, setSecret] = useState<{ value: string; previousUntil?: string } | null>(null);
   const [target, setTarget] = useState<{ sink: Sink; action: Action } | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const action = useMutation({ mutationFn: async ({ sink, action }: { sink: Sink; action: Action }) => {
     const out = await sinkAction(sink, action);
-    if (typeof out.secret === "string") setSecret({ value: out.secret, rotated: true });
+    if (typeof out.secret === "string") setSecret({ value: out.secret, previousUntil: new Date(Date.now() + 24 * 3600_000).toISOString() });
     return { error_class: out.error_class };
   }, onSuccess: (out, variables) => {
     if (variables.action === "test") setResult(`${variables.sink.name}: ${out.error_class ? `Test failed: ${out.error_class}` : "Test succeeded"}`);
     setTarget(null); action.reset(); void qc.invalidateQueries({ queryKey: statusKey });
   }, onError: () => { void qc.invalidateQueries({ queryKey: statusKey }); } });
   const choose = (sink: Sink, a: Action) => { action.reset(); setResult(null); setTarget({ sink, action: a }); };
+  const liveTarget = target ? { ...target, sink: status.data?.sinks.find(s => s.id === target.sink.id) ?? target.sink } : null;
   return <Stack gap={6} className={s.page}>
     <PageHeader title="Audit stream" description="Tamper-evident with pinned keys and stream id. Independently preserve and verify evidence at the receiver." />
-    <a href={verificationDocs}>Receiver verification and key enrollment</a>
+    <a href={verificationDocs} target="_blank" rel="noopener noreferrer">Receiver verification and key enrollment</a>
     {!canEdit && <Alert tone="info">Read only. Platform admins manage sinks and pull consumers.</Alert>}
     {status.isPending && <p role="status">Loading audit stream…</p>}
     <ErrorAlert error={status.error} onRetry={() => void status.refetch()} />
@@ -89,9 +90,9 @@ export function AdminAuditStreamPage() {
       </Card>
       <Consumers items={status.data.consumers} canEdit={canEdit} />
     </>}
-    {form && <SinkForm sink={form === "new" ? undefined : status.data?.sinks.find(s => s.id === form.id) ?? form} onClose={() => setForm(null)} onSecret={value => { setForm(null); setSecret({ value, rotated: false }); }} />}
-    {secret && <SecretDialog title="Audit sink signing secret" secret={secret.value} previousUntil={secret.rotated ? new Date(Date.now() + 24 * 3600_000).toISOString() : undefined} onClose={() => setSecret(null)} />}
-    {target && <ConfirmMutationDialog target={target} onClose={() => setTarget(null)} mutation={action} onConfirm={v => action.mutate(v)}
-      title={`${actionCopy[target.action][0]}: ${target.sink.name}`} description={actionCopy[target.action][1]} confirmLabel={actionCopy[target.action][0]} />}
+    {form && <SinkForm sink={form === "new" ? undefined : status.data?.sinks.find(s => s.id === form.id) ?? form} onClose={() => setForm(null)} onSecret={value => { setForm(null); setSecret({ value }); }} />}
+    {secret && <SecretDialog title="Audit sink signing secret" secret={secret.value} previousUntil={secret.previousUntil} onClose={() => setSecret(null)} />}
+    {liveTarget && <ConfirmMutationDialog target={liveTarget} onClose={() => setTarget(null)} mutation={action} onConfirm={v => action.mutate(v)}
+      title={`${actionCopy[liveTarget.action][0]}: ${liveTarget.sink.name}`} description={actionCopy[liveTarget.action][1]} confirmLabel={actionCopy[liveTarget.action][0]} />}
   </Stack>;
 }

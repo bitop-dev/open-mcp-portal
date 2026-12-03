@@ -28,16 +28,19 @@ function Review({ id }: { id: string }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const query = useQuery(approvalQuery(id));
   const receipt = query.data;
+  const active = receipt?.status === "pending" || receipt?.status === "approved";
   const deadline = receipt ? Math.min(Date.parse(receipt.expiresAt), receipt.status === "approved" && receipt.validUntil ? Date.parse(receipt.validUntil) : Infinity) : Infinity;
   useEffect(() => {
-    if (!Number.isFinite(deadline)) return;
+    if (!active || !Number.isFinite(deadline)) return;
+    const delay = deadline - Date.now();
+    if (delay <= 0) return;
     const timer = setTimeout(() => {
       setNow(Date.now());
       qc.setQueryData<Approval>(approvalKey(id), (old) => old ? { ...old, preview: undefined } : old);
       void qc.invalidateQueries({ queryKey: approvalKey(id) });
-    }, Math.max(0, deadline - Date.now()) + 10);
+    }, delay + 10);
     return () => clearTimeout(timer);
-  }, [deadline, id, qc]);
+  }, [active, deadline, id, qc]);
   const mutation = useMutation({
     mutationFn: async (submitted: ReviewSubmission) => {
       await qc.cancelQueries({ queryKey: approvalKey(submitted.id) });

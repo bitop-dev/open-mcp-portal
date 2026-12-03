@@ -8,12 +8,12 @@ import { Field } from "@/components/ui/field/field";
 import { Input, NativeSelect } from "@/components/ui/input/input";
 import { unwrapAudit, type Sink, statusKey } from "./api";
 
-const formOf = (s?: Sink) => ({ name: s?.name ?? "", url: "", profile: s?.profile ?? "summary", required: s?.required ?? false, enabled: s?.enabled ?? true, batch_max_records: s?.batch_max_records ?? 100 });
+const formOf = (s?: Sink) => ({ name: s?.name ?? "", url: "", profile: s?.profile ?? "summary", required: s?.required ?? false, enabled: s?.enabled ?? true, batch_max_records: String(s?.batch_max_records ?? 100) });
 export function SinkForm({ sink, onClose, onSecret }: { sink?: Sink; onClose: () => void; onSecret: (secret: string) => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useRevisionForm(formOf(sink), sink?.revision ?? 0);
   const save = useMutation({ mutationFn: async () => {
-    const body: Schemas["AuditSinkRequest"] = { ...form, name: form.name.trim(), url: form.url.trim() || undefined };
+    const body: Schemas["AuditSinkRequest"] = { ...form, name: form.name.trim(), url: form.url.trim() || undefined, batch_max_records: Number(form.batch_max_records) };
     const out = sink
       ? unwrapAudit(await api.PUT("/v1/admin/settings/audit-sinks/{id}", { params: { path: { id: sink.id }, header: ifMatch(sink.revision) }, body }))
       : unwrapAudit(await api.POST("/v1/admin/settings/audit-sinks", { body }));
@@ -23,10 +23,15 @@ export function SinkForm({ sink, onClose, onSecret }: { sink?: Sink; onClose: ()
     save.reset();
     void qc.invalidateQueries({ queryKey: statusKey });
   }, onError: (e) => { if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: statusKey }); } });
+  const editConflictError = sink && save.error instanceof ApiError && save.error.status === 409 ? save.error : null;
+  const staleRevision = editConflictError !== null && /revision/i.test(editConflictError.message);
   return <FormDialog title={sink ? `Edit ${sink.name}` : "Create audit sink"} description="URLs are write-only. Leaving the URL empty on edit keeps the existing destination."
     onClose={onClose} onSubmit={() => save.mutate()} busy={save.isPending} closeDisabled={save.isPending} submitLabel="Save sink">
-    {save.error instanceof ApiError && save.error.status === 409 && <Alert tone="warning">Your changes weren't saved. Your edits are still here. Review the latest revision before saving again.</Alert>}
-    <ErrorAlert error={save.error} />
+    {editConflictError && <Alert tone="warning" title="Your changes weren't saved">
+      <p>{editConflictError.message}</p>
+      <p>Your edits are still here.{staleRevision ? " Review the latest revision before saving again." : ""}</p>
+    </Alert>}
+    {!editConflictError && <ErrorAlert error={save.error} />}
     <Field label="Name"><Input required maxLength={100} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></Field>
     <Field label="URL" description={sink ? `Current host: ${sink.url_hint}` : "HTTPS receiver destination"}>
       <Input type="url" required={!sink} maxLength={2048} value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} />
@@ -40,6 +45,6 @@ export function SinkForm({ sink, onClose, onSecret }: { sink?: Sink; onClose: ()
     <Checkbox label="Required" checked={form.required} onCheckedChange={v => setForm({ ...form, required: v })}
       description="A required sink holds audit retention, even while disabled. An outage can grow database usage without bound. Making it optional or deleting it releases the hold." />
     <Checkbox label="Enabled" checked={form.enabled} onCheckedChange={v => setForm({ ...form, enabled: v })} />
-    <Field label="Batch size"><Input type="number" min={1} max={1000} required value={form.batch_max_records} onChange={e => setForm({ ...form, batch_max_records: Number(e.target.value) })} /></Field>
+    <Field label="Batch size"><Input type="number" min={1} max={1000} required value={form.batch_max_records} onChange={e => setForm({ ...form, batch_max_records: e.target.value })} /></Field>
   </FormDialog>;
 }

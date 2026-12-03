@@ -12,9 +12,11 @@ export function StreamStatus({ data }: { data: Status }) {
     const response = await fetch("/.well-known/omp-audit-keys.json");
     if (!response.ok) throw new Error("Could not load public checkpoint keys");
     const body = await response.json() as { keys: { kid: string; x: string; retired_at_seq: number | null }[] };
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) return [];
     return Promise.all(body.keys.filter(k => k.retired_at_seq === null).map(async k => {
       const raw = Uint8Array.from(atob(k.x.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-      const digest = await crypto.subtle.digest("SHA-256", raw);
+      const digest = await subtle.digest("SHA-256", raw);
       return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join(":");
     }));
   }, refetchInterval: 60_000 });

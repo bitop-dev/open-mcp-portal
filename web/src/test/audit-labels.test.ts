@@ -91,4 +91,21 @@ describe("audit labels", () => {
     const p = { action: "agent_platform.update", before: { enabled: true, audience: "a" }, after: { enabled: false, audience: "a" } };
     expect(changedRows(auditChange(p))).toEqual([{ field: "Enabled", before: "On", after: "Off" }]);
   });
+
+  it("names SCIM, shared connection, access request, and audit sink actions and target types", () => {
+    expect(actionLabel("scim.directory_create")).toBe("Created SCIM directory");
+    expect(areaOf("scim.user_create")).toBe("Directory provisioning (SCIM)");
+    expect(targetTypeLabel("scim_directory")).toBe("SCIM directory");
+    expect(targetTypeLabel("scim_group_mapping")).toBe("SCIM group mapping");
+    expect(targetTypeLabel("scim_token")).toBe("SCIM token");
+    expect(actionLabel("service_connection.connect")).toBe("Connected shared account");
+    expect(areaOf("service_connection.revoke")).toBe("Shared connections");
+    expect(targetTypeLabel("service_connection")).toBe("Shared connection");
+    expect(actionLabel("access_request.approve")).toBe("Approved gateway access request");
+    expect(areaOf("access_request.create")).toBe("Access requests");
+    expect(targetTypeLabel("access_request")).toBe("Access request");
+    expect(actionLabel("settings.audit_sink_change")).toBe("Changed audit export sink");
+    expect(targetTypeLabel("audit_sink")).toBe("Audit export sink");
+    expect(targetTypeLabel("oidc_identity")).toBe("OIDC identity");
+  });
 });

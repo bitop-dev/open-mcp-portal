@@ -101,6 +101,8 @@ describe("Admin › Notifications", () => {
     await u.click(await screen.findByRole("button", { name: "Add destination" }));
     const dialog = await screen.findByRole("dialog", { name: "Add a webhook destination" });
     expect(within(dialog).getByRole("checkbox", { name: /waiting for review/ })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: /An audit export sink is failing/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: /An audit export sink recovered/ })).toBeInTheDocument();
     expect(within(dialog).queryByRole("checkbox", { name: /A server is failing/ })).toBeNull();
     await u.click(within(dialog).getByRole("switch", { name: /Also receive every team's events/ }));
     expect(await within(dialog).findByRole("checkbox", { name: /A server is failing/ })).toBeInTheDocument();
@@ -139,5 +141,18 @@ describe("Admin › Notifications", () => {
     mockApi(shellRoutes("none", "member"));
     renderApp("/admin/notifications");
     expect(await screen.findByRole("heading", { level: 1, name: "No access" })).toBeInTheDocument();
+  });
+
+  it("does not retain webhook signing secrets in the mutation cache on create", async () => {
+    const u = userEvent.setup();
+    mockApi(routes({ "POST /v1/admin/notification-destinations": () => new Reply(201, { data: { destination: platformDestination({ name: "Signed sink" }), secret: "whsec_never_cached" } }) }));
+    const { qc } = renderApp("/admin/notifications");
+    await u.click(await screen.findByRole("button", { name: "Add destination" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a webhook destination" });
+    await u.type(within(dialog).getByRole("textbox", { name: "Name" }), "Signed sink");
+    await u.type(within(dialog).getByRole("textbox", { name: /URL/ }), "https://hooks.example.org/signed");
+    await u.click(within(dialog).getByRole("button", { name: "Add destination" }));
+    expect(await screen.findByText("whsec_never_cached")).toBeInTheDocument();
+    expect(JSON.stringify(qc.getMutationCache().getAll().map((m) => m.state.data))).not.toContain("whsec_never_cached");
   });
 });

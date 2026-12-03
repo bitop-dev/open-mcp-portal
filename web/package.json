@@ -22,9 +22,7 @@
     "lucide-react": "1.80.0",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "react-dom": "19.3.1"
   },
   "overrides": {
     "openapi-typescript": {
