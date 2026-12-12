@@ -31,8 +31,8 @@ resources:
 # `newName: ghcr.io/ncecere/open-mcp-portal`.
 images:
   - name: ghcr.io/bitop-dev/open-mcp-portal
-    newTag: v0.17.1
-    digest: sha256:05c6d0c41a5cb51d77bd35810e8ebccfd7dff5cfd195d64102469c11fd9ecdcc
+    newTag: v0.17.2
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 
 configMapGenerator:
   - name: open-mcp-portal-config
