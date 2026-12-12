@@ -11,7 +11,8 @@ import { NativeSelect, Textarea } from "@/components/ui/input/input";
 import { Switch } from "@/components/ui/switch/switch";
 import { toast } from "@/components/ui/toast/toast";
 import { useDebounced } from "@/pages/admin/hooks";
-import { sensitivityLabels } from "./governance";
+import { isRevisionConflict, useRevisionForm } from "@/components/templates/revision-form";
+import { raises, sensitivityLabels } from "./governance";
 
 type Access = Schemas["CatalogAccess"];
 const accessKey = (serverId: string) => ["admin", "catalog-access", serverId];
@@ -28,28 +29,31 @@ export function CatalogAccessTab({ serverId, canEdit }: { serverId: string; canE
 
 function AccessForm({ serverId, saved, canEdit }: { serverId: string; saved: Access; canEdit: boolean }) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<Access>();
-  const [groups, setGroups] = useState<string>();
-  const form = draft ?? saved;
-  const edit = (change: Partial<Access>) => setDraft({ ...form, ...change });
+  // Sensitivity belongs to the server and can change independently of the policy.
+  const { revision: version, ...policy } = saved;
+  const [form, setForm, revision] = useRevisionForm(
+    { ...policy, groupNames: policy.groupNames.join("\n") },
+    `${version}:${saved.sensitivity}`,
+    { choices: { sensitivity: sensitivityLabels, approvedSensitivity: sensitivityLabels } },
+  );
+  const edit = (change: Partial<typeof form>) => setForm({ ...form, ...change });
   const selected = form.audience === "selected";
   const disabled = !canEdit || form.inherited;
-  const names = groups === undefined ? form.groupNames : groups.split("\n").map((g) => g.trim()).filter(Boolean);
-  const reset = () => { setDraft(undefined); setGroups(undefined); };
+  const names = form.groupNames.split("\n").map((g) => g.trim()).filter(Boolean);
   const save = useMutation({
     mutationFn: async () => {
       const body = selected ? { ...form, groupNames: names } : { ...form, groupNames: [], userIds: [], teamIds: [] };
-      return unwrap(await api.PUT("/v1/admin/mcp-servers/{serverId}/catalog-access", { params: { path: { serverId }, header: ifMatch(form.revision) }, body }));
+      return unwrap(await api.PUT("/v1/admin/mcp-servers/{serverId}/catalog-access", { params: { path: { serverId }, header: ifMatch(version) }, body: { ...body, revision: version } }));
     },
+    onError: (err) => { if (isRevisionConflict(err)) void qc.invalidateQueries({ queryKey: accessKey(serverId) }); },
     onSuccess: (value) => {
       qc.setQueryData(accessKey(serverId), value);
-      reset();
       void qc.invalidateQueries();
       toast.success("Catalog access saved");
     },
   });
   return (
-    <SettingsPage guard={{ samePath: true }} dirty={Boolean(draft)} saving={save.isPending} canEdit={canEdit} error={save.error} onDiscard={reset} onSave={() => save.mutate()}
+    <SettingsPage guard={{ samePath: true }} revision={revision} dirty={revision.edited} saving={save.isPending} canEdit={canEdit} error={save.error} onDiscard={revision.discardMine} onSave={() => save.mutate()}
       saveDisabled={!form.inherited && selected && !names.length && !form.userIds.length && !form.teamIds.length} saveLabel="Save catalog access">
       <SettingsSection title="Publishing and access" description="Publishing still requires the usual review. Changes here apply to existing gateways and future calls.">
         <Switch label="Use platform defaults" checked={form.inherited} disabled={!canEdit} onCheckedChange={(inherited) => edit({ inherited })}
@@ -71,15 +75,15 @@ function AccessForm({ serverId, saved, canEdit }: { serverId: string; saved: Acc
             <Recipients teams={false} value={form.userIds} disabled={disabled} change={(userIds) => edit({ userIds })} />
             <Recipients teams value={form.teamIds} disabled={disabled} change={(teamIds) => edit({ teamIds })} />
             <Field label="SSO groups" description="One exact group name per line. Service accounts qualify only through their team.">
-              <Textarea value={groups ?? form.groupNames.join("\n")} disabled={disabled} onChange={(e) => { setGroups(e.target.value); edit({}); }} />
+              <Textarea value={form.groupNames} disabled={disabled} onChange={(e) => edit({ groupNames: e.target.value })} />
             </Field>
           </>}
         </>}
       </SettingsSection>
       {(!form.inherited || saved.inherited) && <SettingsSection title="Permitted gateways"
         description={`Current sensitivity is ${sensitivityLabels[form.sensitivity]}. Saving an override approves these gateway types at this sensitivity. Platform and gateway ceilings still apply.`}>
-        {form.approvedSensitivity && form.approvedSensitivity !== form.sensitivity && <Alert tone="warning">The last approval was for {form.approvedSensitivity}. A higher sensitivity requires fresh approval.</Alert>}
-        {canEdit && form.approvedSensitivity && form.approvedSensitivity !== form.sensitivity && <Button onClick={() => edit({})}>Review at current sensitivity</Button>}
+        {form.approvedSensitivity && raises(form.approvedSensitivity, form.sensitivity) && <Alert tone="warning">The last approval was for {sensitivityLabels[form.approvedSensitivity]}. A higher sensitivity requires fresh approval.</Alert>}
+        {canEdit && form.approvedSensitivity && raises(form.approvedSensitivity, form.sensitivity) && <Button onClick={() => edit({ approvedSensitivity: form.sensitivity })}>Review at current sensitivity</Button>}
         <Switch label="Personal gateways" checked={form.personal} disabled={disabled || form.audience === "managed"} onCheckedChange={(personal) => edit({ personal })} />
         <Switch label="Team gateways" checked={form.team} disabled={disabled} onCheckedChange={(team) => edit({ team })} />
         <Switch label="Platform gateways" checked={form.platform} disabled={disabled} onCheckedChange={(platform) => edit({ platform })} />
@@ -101,10 +105,13 @@ function Recipients({ teams, value, disabled, change }: { teams: boolean; value:
     },
   });
   const options = query.data ?? [];
-  const missing = value.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: v }));
+  const [labels, setLabels] = useState(new Map<string, string>());
+  const selectedLabels = new Map(labels);
+  for (const option of options) if (value.includes(option.value)) selectedLabels.set(option.value, option.label);
+  if (value.some((id) => labels.get(id) !== selectedLabels.get(id))) setLabels(selectedLabels);
   return (
     <Field label={teams ? "Teams" : "Users"} error={query.error ? "Search failed. Try again." : undefined}>
-      <Combobox multiple filter={null} items={[...options, ...missing]} value={value} disabled={disabled} onValueChange={change} onInputValueChange={setSearch} placeholder="Search by name" />
+      <Combobox multiple filter={null} items={options} chipLabels={selectedLabels} value={value} disabled={disabled} onValueChange={change} onInputValueChange={setSearch} placeholder="Search by name" />
     </Field>
   );
 }

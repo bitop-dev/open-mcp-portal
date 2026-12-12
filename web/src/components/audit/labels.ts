@@ -247,6 +247,7 @@ export function actionLabel(action: string, entry?: Partial<Pick<AuditEntry, "af
  * Action groups for the filter; `platform` groups are only offered in the platform log. Later phases add theirs.
  */
 export const actionGroups: { prefix: string; label: string; platform?: boolean }[] = [
+  { prefix: "catalog.", label: "Catalog access", platform: true },
   { prefix: "team.", label: "Team and members" },
   { prefix: "mcp_server.", label: "MCP servers" },
   { prefix: "mcp_capability.", label: "Capability approvals" },

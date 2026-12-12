@@ -6,6 +6,7 @@
  */
 import type { ReactElement } from "react";
 import { timeColumn } from "../templates/list-page";
+import { Badge } from "@/components/ui/badge/badge";
 import { CellText, type DataTableColumn } from "@/components/ui/data-table/data-table";
 import { TextLink } from "@/components/ui/text-link/text-link";
 import { switchLabel } from "../../lib/terms";
@@ -41,10 +42,10 @@ export function gatewayColumns(link: (x: Gateway) => ReactElement, opts: { admin
     {
       id: "status",
       header: "Status",
-      accessor: (x) => switchLabel(x.enabled),
+      accessor: (x) => x.suspensionReason ? "Suspended" : switchLabel(x.enabled),
       sortable: true,
       cell: (x) =>
-        opts.narrow ? (
+        x.suspensionReason ? <Badge tone="warning">Suspended</Badge> : opts.narrow ? (
           <span className={s.badges}>
             <EnabledBadge enabled={x.enabled} />
             <UnavailableCountBadge count={x.unavailableCount} />

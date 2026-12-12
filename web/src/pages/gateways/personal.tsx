@@ -33,11 +33,12 @@ export function PersonalGatewaysPage() {
   const link = (x: Gateway) => <Link to="/gateways/personal/$gatewayId" params={{ gatewayId: x.id }} />;
   const quota = gateways.data?.pages[0]?.allowance;
   const blocked = quota && (!quota.creationEnabled || quota.used >= quota.perUserLimit);
+  const canCreate = gateways.isSuccess && !blocked;
   const description = quota
-    ? `${quota.used} of ${quota.perUserLimit} gateways used, including disabled gateways. Maximum sensitivity: ${quota.personalCeiling}. ${!quota.creationEnabled
-      ? "Your administrator has disabled creation." : blocked ? "Delete a gateway to free a slot." : ""}`
+    ? `${quota.used} of ${quota.perUserLimit} gateways used, including disabled and suspended gateways. Maximum sensitivity: ${quota.personalCeiling}. ${!quota.creationEnabled
+      ? "Your administrator has disabled creation." : blocked ? "Delete a gateway to free a slot. An administrator must release a suspended gateway before you can delete it." : ""}`
     : whatIsAPersonalGateway;
-  const create = blocked ? undefined : (
+  const create = !canCreate ? undefined : (
     <Button onClick={() => form.open("new")}>
       <Plus aria-hidden /> Create personal gateway
     </Button>
@@ -67,7 +68,7 @@ export function PersonalGatewaysPage() {
         empty={q ? { icon: <Network />, title: "No gateways match." } : { icon: <Network />, title: "No gateways yet.", description, action: create }}
         tableProps={{ loadMore: { hasMore: Boolean(gateways.hasNextPage), loading: gateways.isFetchingNextPage, onLoadMore: () => void gateways.fetchNextPage() } }}
       />
-      {form.id === "new" && !blocked && <CreateGatewayForm scope={{ kind: "personal" }} onClose={form.close} />}
+      {form.id === "new" && canCreate && <CreateGatewayForm scope={{ kind: "personal" }} onClose={form.close} />}
     </>
   );
 }

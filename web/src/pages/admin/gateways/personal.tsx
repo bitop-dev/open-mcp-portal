@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, ifMatch, type Schemas, unwrap } from "@/api/client";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { sensitivities, sensitivityLabels } from "@/components/servers/governance";
+import { isRevisionConflict, useRevisionForm } from "@/components/templates/revision-form";
 import { SettingsPage, SettingsSection } from "@/components/templates/settings-page";
 import { Alert, ErrorAlert } from "@/components/ui/alert/alert";
 import { Button } from "@/components/ui/button/button";
@@ -44,27 +45,28 @@ export function AdminPersonalGatewaysPage() {
 
 function Defaults({ saved, canEdit }: { saved: Settings; canEdit: boolean }) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<Settings>();
-  const form = draft ?? saved;
-  const edit = (patch: Partial<Settings>) => setDraft({ ...form, ...patch });
-  const invalid = form.perUserLimit < 1 || form.perUserLimit > 1000;
+  const { revision: version, ...defaults } = saved;
+  const [form, setForm, revision] = useRevisionForm({ ...defaults, perUserLimit: String(defaults.perUserLimit) }, version);
+  const edit = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
+  const perUserLimit = Number(form.perUserLimit);
+  const invalid = !Number.isInteger(perUserLimit) || perUserLimit < 1 || perUserLimit > 1000;
   const badPrefix = !/^[a-z][a-z0-9]{0,15}$/.test(form.namespace);
   const save = useMutation({
-    mutationFn: async () => unwrap(await api.PUT("/v1/admin/settings/personal-gateways", { params: { header: ifMatch(form.revision) }, body: form })),
+    mutationFn: async () => unwrap(await api.PUT("/v1/admin/settings/personal-gateways", { params: { header: ifMatch(version) }, body: { ...form, perUserLimit, revision: version } })),
+    onError: (err) => { if (isRevisionConflict(err)) void qc.invalidateQueries({ queryKey: settingsKey }); },
     onSuccess: (value) => {
       qc.setQueryData(settingsKey, value);
-      setDraft(undefined);
       void qc.invalidateQueries();
       toast.success("Gateway settings saved");
     },
   });
   return (
-    <SettingsPage dirty={Boolean(draft)} saving={save.isPending} canEdit={canEdit} error={save.error} onDiscard={() => setDraft(undefined)}
+    <SettingsPage revision={revision} dirty={revision.edited} saving={save.isPending} canEdit={canEdit} error={save.error} onDiscard={revision.discardMine}
       onSave={() => save.mutate()} saveDisabled={invalid || badPrefix}>
       <SettingsSection title="Creation" description="Turning off creation or lowering the quota leaves existing gateways intact.">
         <Switch label="Allow personal gateway creation" disabled={!canEdit} checked={form.creationEnabled} onCheckedChange={(creationEnabled) => edit({ creationEnabled })} />
-        <Field label="Gateways per user" description="Disabled and suspended gateways count toward this limit." error={invalid ? "Enter a number from 1 to 1,000." : undefined}>
-          <NumberInput disabled={!canEdit} value={String(form.perUserLimit || "")} maximumFractionDigits={0} onValueChange={(v) => edit({ perUserLimit: Number(v) })} />
+        <Field label="Gateways per user" description="Disabled and suspended gateways count toward this limit." error={invalid ? "Enter a whole number from 1 to 1,000." : undefined}>
+          <NumberInput disabled={!canEdit} value={form.perUserLimit} maximumFractionDigits={0} onValueChange={(v) => edit({ perUserLimit: v })} />
         </Field>
         <Field label="URL namespace" description={`New endpoints use /mcp/${form.namespace}/<owner>/<slug>. Existing URLs stay the same.`}
           error={badPrefix ? "Start with a lowercase letter and use up to 16 lowercase letters or digits." : undefined}>
@@ -134,7 +136,7 @@ function Moderation({ gateway: g, close }: { gateway: Inspection; close: () => v
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }} title={g.name} description={g.ownerEmail} footer={<>
       <DialogClose>Cancel</DialogClose>
-      <Button variant={action === "delete" ? "danger" : "primary"} disabled={!reason.trim()} loading={save.isPending} onClick={() => save.mutate()}>
+      <Button variant={action === "delete" ? "danger" : "primary"} disabled={!reason.trim() || isRevisionConflict(save.error)} loading={save.isPending} onClick={() => save.mutate()}>
         {action === "delete" ? "Permanently delete gateway" : action === "release" ? "Lift suspension" : "Suspend gateway"}
       </Button>
     </>}>
@@ -153,7 +155,7 @@ function Moderation({ gateway: g, close }: { gateway: Inspection; close: () => v
         <Field label="Reason" description="Recorded in the audit log. The owner sees the suspension reason.">
           <Textarea maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
-        {save.error && <ErrorAlert error={save.error} title="Couldn't apply this action" />}
+        {isRevisionConflict(save.error) ? <Alert tone="warning">This gateway changed. Close this dialog and inspect it again before applying an action.</Alert> : save.error && <ErrorAlert error={save.error} title="Couldn't apply this action" />}
       </Stack>
     </Dialog>
   );
