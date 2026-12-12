@@ -8,7 +8,7 @@ breaking changes; the entry says how to adapt.
 
 ## [0.17.0] - 2026-12-12
 
-- Updated the Go toolchain and container builder to Go 1.26.12 for standard library security fixes.
+- Updated the toolchain and container builder to Go 1.26.12 and golang.org/x/net to v0.64.0 for security fixes.
 - Added owner-only personal MCP gateways, namespaced URLs, quotas, OAuth and personal API key access, and administrator oversight.
 - Separated catalog visibility from live user, team, SSO group and gateway permissions.
 - **Upgrade action required.** Published confidential and restricted servers need explicit approval for personal and team use. Block personal gateway creation until older replicas drain. See [release notes](docs/releases/v0.17.0.md).
