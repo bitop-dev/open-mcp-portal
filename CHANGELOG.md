@@ -8,6 +8,7 @@ breaking changes; the entry says how to adapt.
 
 ## Unreleased
 
+- Added authentication filters to Catalog and team servers. Team and admin server searches now match URLs, and team catalog status applies before pagination.
 - Simplified list filters and empty states, stacked rows on phones and kept selected tabs visible on narrow screens.
 - Moved pending catalog decisions to the top of the server overview and grouped scans with no findings. Incomplete scans and warnings stay visible.
 - Added shareable approval and access request tabs, personal gateway usage and clearer account and team settings.

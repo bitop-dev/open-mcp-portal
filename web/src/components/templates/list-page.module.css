@@ -51,3 +51,56 @@
     }
   }
 }
+
+.up {
+  transform: rotate(180deg);
+}
+
+/* FilterBar renders search, labelled facets, then table actions. Reserve the
+   leading row for search, one primary facet and the actions. */
+.compact [role="group"][aria-label="List filters"] > :first-child {
+  align-items: end;
+  gap: var(--space-3);
+
+  & > div:has(> span[id]) {
+    order: 2;
+    flex: 1 1 13rem;
+    max-width: 22rem;
+  }
+
+  & > div:has(> span[id]) > div {
+    width: 100%;
+  }
+}
+
+.compact.collapsed [aria-label="List filters"] > :first-child > div:has(> span[id]) {
+  display: none;
+}
+
+.compact.primary [role="group"][aria-label="List filters"] > :first-child > div:nth-child(1 of div:has(> span[id])) {
+  display: flex;
+  order: 0;
+  flex: 0 1 13rem;
+}
+
+.compact:not(.collapsed) [aria-label="List filters"] > :first-child::after {
+  content: "";
+  order: 1;
+  flex: 0 0 100%;
+  border-top: 1px solid var(--color-border-muted);
+}
+
+.noMatches {
+  overflow-wrap: anywhere;
+}
+
+.rows [aria-label="Active filters"] > li {
+  min-width: 0;
+  max-width: 100%;
+
+  & > button {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+}

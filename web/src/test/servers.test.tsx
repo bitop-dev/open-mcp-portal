@@ -46,11 +46,14 @@ describe("MCP servers list", () => {
     expect(screen.getAllByRole("button", { name: "Add server" }).length).toBeGreaterThan(0);
   });
 
-  it("searches on the server", async () => {
+  it("sends the search and both server filters on the first request", async () => {
     const calls = mockApi(routes("member"));
-    renderApp(`/teams/${team.slug}/servers?q=status`);
+    renderApp(`/teams/${team.slug}/servers?q=status&authMode=oauth&publishState=pending`);
     await screen.findByRole("table", { name: "MCP servers" });
-    await waitFor(() => expect(calls.some((c) => c.url === base && c.search.get("q") === "status")).toBe(true));
+    const search = calls.find((c) => c.url === base)?.search;
+    expect(search?.get("q")).toBe("status");
+    expect(search?.get("authMode")).toBe("oauth");
+    expect(search?.get("publishState")).toBe("pending");
   });
 
   it("is open to platform staff who aren't members", async () => {

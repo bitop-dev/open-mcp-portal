@@ -9,12 +9,13 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, Server } from "lucide-react";
 import { useState } from "react";
-import { api, unwrap } from "../../../api/client";
+import { api, type Schemas, unwrap } from "../../../api/client";
 import { teamServersKey } from "../../../api/queries";
 import { AddServerForm } from "../../../components/servers/add-server-form";
 import { type McpServer, publishStateLabels } from "../../../components/servers/labels";
 import { PublishDialog, publishBlocked, UnpublishDialog } from "../../../components/servers/publish-dialogs";
 import { TransfersCard } from "../../../components/servers/transfers-card";
+import { authenticationFilter } from "@/components/servers/search-filters";
 import { serverColumns } from "../../../components/servers/server-columns";
 import { useFormParam } from "../../../components/templates/form-page";
 import { ListPage, useListFilters } from "../../../components/templates/list-page";
@@ -32,7 +33,7 @@ export const whatIsAServer =
 
 type PublishState = McpServer["publishState"];
 
-/** Catalog state (?publishState=pending, the link of "servers waiting for review"). The API has no such filter: it applies to the servers loaded. */
+/** Catalog state (?publishState=pending, the link of "servers waiting for review"). */
 const facets: Facet<McpServer>[] = [
   {
     id: "publishState",
@@ -41,6 +42,7 @@ const facets: Facet<McpServer>[] = [
     allLabel: "All",
     options: (["pending", "published", "rejected", "private"] as PublishState[]).map((v) => ({ value: v, label: publishStateLabels[v] })),
   },
+  authenticationFilter,
 ];
 
 export function TeamServersPage() {
@@ -49,16 +51,20 @@ export function TeamServersPage() {
   const [dialog, setDialog] = useState<{ server: McpServer; kind: "publish" | "unpublish" } | null>(null);
   const manage = isManager && !archived;
   const { query, values } = useListFilters(facets);
-  const publishState = one(values, "publishState");
+  const publishState = one(values, "publishState") as PublishState | "";
+  const authMode = one(values, "authMode") as Schemas["McpServerAuthMode"] | "";
   const q = useDebounced(query.trim());
   const servers = useInfiniteQuery({
-    queryKey: [...teamServersKey(slug), "list", q],
+    queryKey: [...teamServersKey(slug), "list", q, publishState, authMode],
     queryFn: async ({ pageParam }) =>
-      unwrap(await api.GET("/v1/teams/{team}/mcp-servers", { params: { path: { team: slug }, query: { q: q || undefined, cursor: pageParam, limit: 50 } } })),
+      unwrap(await api.GET("/v1/teams/{team}/mcp-servers", { params: {
+        path: { team: slug },
+        query: { q: q || undefined, publishState: publishState || undefined, authMode: authMode || undefined, cursor: pageParam, limit: 50 },
+      } })),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
-  const items = (servers.data?.pages.flatMap((p) => p.items) ?? []).filter((x) => !publishState || x.publishState === publishState);
+  const items = servers.data?.pages.flatMap((p) => p.items) ?? [];
   const link = (x: McpServer) => <Link to="/teams/$team/servers/$serverId" params={{ team: slug, serverId: x.id }} />;
   const add = canEdit && (
     <Button onClick={() => form.open("new")}>
@@ -97,12 +103,11 @@ export function TeamServersPage() {
           ...rejectedActions(x, manage, (kind) => setDialog({ server: x, kind })),
         ]}
         empty={
-          q || publishState
+          q || publishState || authMode
             ? { icon: <Server />, title: "No servers match." }
             : { icon: <Server />, title: "No MCP servers yet.", description: whatIsAServer, action: add || undefined }
         }
         tableProps={{
-          noResults: publishState && servers.hasNextPage ? "No matches in the servers loaded so far. Load more to keep looking." : undefined,
           loadMore: { hasMore: Boolean(servers.hasNextPage), loading: servers.isFetchingNextPage, onLoadMore: () => void servers.fetchNextPage() } }}
       />
       {canEdit && form.id === "new" && <AddServerForm team={slug} onClose={form.close} />}

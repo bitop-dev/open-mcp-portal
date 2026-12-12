@@ -16,18 +16,11 @@ var publishStates = map[string]bool{
 }
 
 func (a *api) adminListMcpServers(w http.ResponseWriter, r *http.Request) {
-	p, limit, ok := serverListParams(w, r)
+	p, limit, ok := serverListParams(w, r, false)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
-	if v := q.Get("publishState"); v != "" {
-		if !publishStates[v] {
-			httpx.Error(w, http.StatusBadRequest, "invalid_publish_state", "publishState must be private, pending, published or rejected")
-			return
-		}
-		p.PublishState = &v
-	}
 	if v := q.Get("changes"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
@@ -43,13 +36,6 @@ func (a *api) adminListMcpServers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.ProviderID = &pid
-	}
-	if v := q.Get("authMode"); v != "" {
-		if v != registry.AuthNone && v != registry.AuthStaticHeader && v != registry.AuthOAuth && v != registry.AuthPersonSecret && v != registry.AuthMachineOAuth {
-			httpx.Error(w, http.StatusBadRequest, "invalid_auth_mode", "authMode must be none, static_header, oauth, person_secret or machine_oauth")
-			return
-		}
-		p.AuthMode = &v
 	}
 	if v := q.Get("team"); v != "" {
 		if len(v) > 100 {

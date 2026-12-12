@@ -196,7 +196,8 @@ describe("Team servers ?publishState= (the link of servers waiting for review)",
   it("lists only the servers in that catalog state", async () => {
     const pendingServer = mcpServer({ id: "p1", slug: "pending-one", name: "Pending one", publishState: "pending" });
     const privateServer = mcpServer({ id: "p2", slug: "private-one", name: "Private one", publishState: "private" });
-    mockApi({ ...shellRoutes("none", "owner"), [`GET /v1/teams/${team.slug}/mcp-servers`]: () => page([pendingServer, privateServer]) });
+    mockApi({ ...shellRoutes("none", "owner"), [`GET /v1/teams/${team.slug}/mcp-servers`]: (_, call) =>
+      page(call.search.get("publishState") === "pending" ? [pendingServer] : [pendingServer, privateServer]) });
     renderApp(`/teams/${team.slug}/servers?publishState=pending`);
     const table = await screen.findByRole("table", { name: "MCP servers" });
     expect(await within(table).findByText("Pending one")).toBeInTheDocument();

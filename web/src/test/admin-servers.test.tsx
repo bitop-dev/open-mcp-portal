@@ -43,8 +43,21 @@ describe("Admin → MCP servers", () => {
     expect(screen.queryByText("Authentication")).toBeNull();
     await u.click(toggle);
     expect(screen.getByText("Authentication")).toBeVisible();
-    await u.click(screen.getByRole("button", { name: "Fewer filters (2)" }));
+    await u.click(screen.getByRole("button", { name: "Filters (2)" }));
+    expect(screen.getByRole("button", { name: /Remove filter Changes: Waiting for approval/ })).toBeVisible();
+    await u.click(screen.getByRole("button", { name: "Search without filters" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Remove filter Changes/ })).toBeNull());
     expect(screen.getByDisplayValue("unknown")).toBeVisible();
+  });
+
+  it("removes one selection or clears search and filters while keeping unrelated URL state", async () => {
+    const u = userEvent.setup();
+    mockApi(routes());
+    const { router } = renderApp("/admin/servers?q=wiki&team=platform-tools&publishState=private&source=review");
+    await u.click(await screen.findByRole("button", { name: "Remove filter Team: Platform Tools" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ q: "wiki", publishState: "private", source: "review" }));
+    await u.click(screen.getByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ source: "review" }));
   });
 
   it("lets admins register a server under an active team they manage", async () => {

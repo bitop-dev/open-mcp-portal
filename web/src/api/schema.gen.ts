@@ -10289,6 +10289,9 @@ export interface operations {
             query?: {
                 /** @description Case-insensitive substring match */
                 q?: components["parameters"]["SearchParam"];
+                publishState?: components["schemas"]["PublishState"];
+                /** @description Only servers with this upstream auth mode */
+                authMode?: components["schemas"]["McpServerAuthMode"];
                 /** @description nextCursor from the previous page */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];
@@ -11040,6 +11043,8 @@ export interface operations {
             query?: {
                 /** @description Case-insensitive substring match */
                 q?: components["parameters"]["SearchParam"];
+                /** @description Only servers with this upstream auth mode */
+                authMode?: components["schemas"]["McpServerAuthMode"];
                 /** @description nextCursor from the previous page */
                 cursor?: components["parameters"]["CursorParam"];
                 limit?: components["parameters"]["LimitParam"];

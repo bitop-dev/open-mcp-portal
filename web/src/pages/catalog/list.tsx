@@ -22,7 +22,8 @@ import { Button } from "@/components/ui/button/button";
 import { TextLink } from "@/components/ui/text-link/text-link";
 import { NARROW_QUERY, useMediaQuery } from "@/lib/bitop-utils";
 import s from "../shared.module.css";
-import { useDebounced } from "../admin/hooks";
+import { authenticationFilter } from "@/components/servers/search-filters";
+import { one, useDebounced } from "../admin/hooks";
 import c from "./catalog.module.css";
 
 type Server = Schemas["CatalogServer"];
@@ -84,12 +85,14 @@ const columns = (narrow: boolean): DataTableColumn<Server>[] => [
 export const gatewaysNote = "Choose approved tools, prompts and resources for a personal gateway or use a shared gateway from My gateways.";
 
 export function CatalogPage() {
-  const { query } = useListFilters();
+  const facets = [authenticationFilter];
+  const { query, values } = useListFilters(facets);
+  const authMode = one(values, "authMode") as Schemas["McpServerAuthMode"] | "";
   const q = useDebounced(query.trim());
   const narrow = useMediaQuery(NARROW_QUERY);
   const servers = useInfiniteQuery({
-    queryKey: [...catalogKey, "list", q],
-    queryFn: async ({ pageParam }) => unwrap(await api.GET("/v1/catalog/servers", { params: { query: { q: q || undefined, cursor: pageParam, limit: 50 } } })),
+    queryKey: [...catalogKey, "list", q, authMode],
+    queryFn: async ({ pageParam }) => unwrap(await api.GET("/v1/catalog/servers", { params: { query: { q: q || undefined, authMode: authMode || undefined, cursor: pageParam, limit: 50 } } })),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
@@ -105,7 +108,8 @@ export function CatalogPage() {
       data={items}
       getRowId={(x) => x.id}
       rowLabel={(x) => x.name}
-      search={{ label: "Search the catalog", placeholder: "Server, team or approved capability" }}
+      facets={facets}
+      search={{ showLabel: true, label: "Search the catalog", placeholder: "Server, team or approved capability" }}
       manual
       loading={servers.isLoading}
       error={servers.error}

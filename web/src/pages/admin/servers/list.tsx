@@ -18,22 +18,13 @@ import { Alert } from "@/components/ui/alert/alert";
 import { Menu, MenuGroup, MenuLinkItem } from "@/components/ui/menu/menu";
 import { useCurrentUser } from "@/session";
 import { Button } from "@/components/ui/button/button";
+import { authenticationFilter } from "@/components/servers/search-filters";
 import type { Facet } from "@/components/ui/filter-bar/filter-bar";
 import { plural } from "@/lib/format";
 import { terms } from "@/lib/terms";
 import { one, useDebounced, useIsPlatformAdmin } from "../hooks";
 
 type PublishState = Schemas["PublishState"];
-type AuthMode = Schemas["McpServerAuthMode"];
-
-const authModeOptions: { value: AuthMode; label: string }[] = [
-  { value: "oauth", label: "OAuth sign-in" },
-  { value: "static_header", label: "Static credential" },
-  { value: "person_secret", label: "Own key per person" },
-  { value: "machine_oauth", label: "Portal's OAuth client" },
-  { value: "none", label: "None" },
-];
-
 function useTeamOptions() {
   return useQuery({ ...adminTeamOptionsQuery(), select: (p) => p.items.map((t) => ({ value: t.team.slug, label: t.team.name })) });
 }
@@ -80,7 +71,7 @@ export function AdminServersPage() {
     { id: "changes", label: "Changes", type: "toggle", allLabel: "Any", options: [{ value: "true", label: "Waiting for approval" }] },
     remoteSelect("team", "Team", "Any team", teams.data ?? []),
     remoteSelect("provider", "Auth provider", "Any or none", providers.data ?? []),
-    { id: "authMode", label: "Authentication", type: "toggle", allLabel: "Any", options: authModeOptions },
+    authenticationFilter,
   ];
   const { values, setValues, query } = useListFilters(facets);
   const q = useDebounced(query.trim());
@@ -88,7 +79,7 @@ export function AdminServersPage() {
   const changes = one(values, "changes") === "true";
   const team = one(values, "team");
   const provider = one(values, "provider");
-  const authMode = one(values, "authMode") as AuthMode | "";
+  const authMode = one(values, "authMode") as Schemas["McpServerAuthMode"] | "";
   const servers = useInfiniteQuery({
     queryKey: [...adminServersKey, "list", q, publishState, changes, team, provider, authMode],
     queryFn: async ({ pageParam }) =>

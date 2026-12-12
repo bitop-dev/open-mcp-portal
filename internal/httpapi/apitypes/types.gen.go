@@ -8579,6 +8579,9 @@ type ListCatalogServersParams struct {
 	// Q Case-insensitive substring match
 	Q *SearchParam `form:"q,omitempty" json:"q,omitempty"`
 
+	// AuthMode Only servers with this upstream auth mode
+	AuthMode *McpServerAuthMode `form:"authMode,omitempty" json:"authMode,omitempty"`
+
 	// Cursor nextCursor from the previous page
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -8814,7 +8817,11 @@ type AcceptMcpServerTransferParams struct {
 // ListTeamMcpServersParams defines parameters for ListTeamMcpServers.
 type ListTeamMcpServersParams struct {
 	// Q Case-insensitive substring match
-	Q *SearchParam `form:"q,omitempty" json:"q,omitempty"`
+	Q            *SearchParam  `form:"q,omitempty" json:"q,omitempty"`
+	PublishState *PublishState `form:"publishState,omitempty" json:"publishState,omitempty"`
+
+	// AuthMode Only servers with this upstream auth mode
+	AuthMode *McpServerAuthMode `form:"authMode,omitempty" json:"authMode,omitempty"`
 
 	// Cursor nextCursor from the previous page
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
