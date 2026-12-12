@@ -702,9 +702,28 @@ Keep the block until all previous replicas have drained. Alternatively, use a ma
 and switch all application traffic at once. Earlier versions can expose personal settings through
 their admin API. They also cannot enforce the personal ownership rules.
 
-Check team gateways that consume published confidential or restricted servers before cutover.
-They require a platform administrator to approve team use under **Publishing & access**. Use a
-maintenance window to apply those overrides before reopening traffic where continuity is required.
+Before migrating, inventory team selections that require an explicit approval. This read-only
+query works on v0.16.0 and includes disabled gateways and the publishing team's own gateways.
+
+```sql
+SELECT DISTINCT g.slug AS gateway, s.id AS server_id, s.slug AS server, s.sensitivity
+FROM gateways g
+JOIN gateway_capabilities gc ON gc.gateway_id = g.id
+JOIN mcp_capabilities c ON c.id = gc.capability_id
+JOIN mcp_servers s ON s.id = c.server_id
+WHERE g.owner_kind = 'team' AND s.publish_state = 'published'
+  AND s.sensitivity IN ('confidential', 'restricted')
+ORDER BY gateway, server;
+```
+
+The new application denies these selections until an administrator explicitly approves team use.
+There is no automatic grandfathering. Run the migrations as the owner of the existing gateway and
+approval objects. Keep new replicas out of general traffic while an administrator reviews the
+inventory on a restricted v0.17.0 instance. Under **MCP servers → Publishing & access**, turn off
+**Use platform defaults** and approve the necessary gateway types and audiences. Verify access as
+a recipient, then switch traffic and drain all previous application and worker replicas. Use a
+maintenance window if the new instance cannot be isolated during review. Keep personal creation
+blocked through the drain, including on the restricted instance.
 Older replicas cannot enforce catalog audience restrictions. Drain them before relying on the
 new policies and keep policy-aware replicas serving after any restrictions are configured.
 Ensure the ingress forwards multi-segment MCP and OAuth protected-resource metadata paths.
