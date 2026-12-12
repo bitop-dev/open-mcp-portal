@@ -41,6 +41,20 @@ const routes = (role: Schemas["TeamRole"] = "owner", extra: Record<string, Handl
 });
 
 describe("Service account shared connections", () => {
+  it("prevents edits after an options failure and lets an owner retry", async () => {
+    const u = userEvent.setup();
+    let failed = true;
+    mockApi(routes("owner", { [`GET ${base}/${shared.id}/allowable-servers`]: () => failed ? Reply.error(503, "unavailable") : [destination] }));
+    renderApp(record);
+    await u.click(await screen.findByRole("button", { name: "Manage access to Release account" }));
+    await screen.findByText("Couldn't load access options");
+    expect(screen.getByRole("button", { name: "Save access" })).toBeDisabled();
+    failed = false;
+    await u.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("Couldn't load access options")).toBeNull());
+    expect(await screen.findByText(/status.example.com/)).toBeVisible();
+  });
+
   it("opens team-owned connections directly from the service accounts list", async () => {
     mockApi(routes("owner"));
     const { container } = renderApp(`/teams/${team.slug}/service-accounts?tab=connections`);

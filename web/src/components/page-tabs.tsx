@@ -6,7 +6,7 @@
  * A route that uses tabs declares them with tabSearch() (lib/tabs.ts) in its validateSearch.
  */
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Tab, Tabs, TabsList, TabsPanel } from "@/components/ui/tabs/tabs";
 import { useCrumbTail } from "./layout/crumb-tail";
 import t from "./page-tabs.module.css";
@@ -89,13 +89,31 @@ export function PageTabs<T extends string>({ label, tabs, value, onValueChange, 
     if (moveTo !== undefined) onValueChange(moveTo, { replace: true });
     // onValueChange is a new function on every render; the move only depends on where to go.
   }, [moveTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = list.current;
+    if (!bar) return;
+    const reveal = () => {
+      const selected = bar.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
+      if (!selected || bar.scrollWidth <= bar.clientWidth) return;
+      const bounds = bar.getBoundingClientRect();
+      if (selected.left < bounds.left || selected.right > bounds.right) {
+        bar.scrollLeft += (selected.left + selected.right - bounds.left - bounds.right) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [active, shown.length]);
   const current = shown.find((x) => x.value === active);
   const crumbText = current?.crumb ?? (typeof current?.label === "string" ? current.label : undefined);
   const showCrumb = crumb === "always" || (crumb === "after-first" && current !== shown[0]);
   useCrumbTail(showCrumb ? crumbText : undefined);
   return (
     <Tabs value={active} onValueChange={(v) => onValueChange(v as T)} className={t.tabs}>
-      <TabsList aria-label={label} variant="pills" className={t.list}>
+      <TabsList ref={list} aria-label={label} variant="pills" overflow="scroll" className={t.list}>
         {shown.map((x) => (
           <Tab key={x.value} value={x.value} icon={x.icon} count={x.count}>
             {x.label}

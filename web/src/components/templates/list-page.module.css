@@ -1,0 +1,53 @@
+.surface,
+.firstUse {
+  --table-background: var(--color-surface);
+  min-width: 0;
+  border: 1px solid var(--color-border-muted);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+.surface {
+  padding: var(--space-4);
+}
+
+.firstUse {
+  background-image: radial-gradient(ellipse at top, color-mix(in srgb, var(--color-primary-subtle) 42%, transparent), transparent 75%);
+}
+
+.firstUse[data-size="md"] {
+  padding-block: clamp(var(--space-10), 8vh, var(--space-12));
+}
+
+@media (max-width: 37.5rem) {
+  .surface {
+    padding: var(--space-3);
+  }
+
+  /* The row label can come after a timestamp, as in the audit log. */
+  .rows table[data-stack] tbody tr > th[scope="row"] {
+    grid-column: 1 / -1;
+  }
+
+  .rows table[data-stack] tbody [data-wrap] {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Reserve the top corner for the single action menu. */
+  .rows table[data-stack] tbody tr:has(> td[data-sticky-end] button[data-icon-only]) {
+    position: relative;
+
+    & > th[scope="row"] {
+      padding-inline-end: var(--space-10);
+    }
+
+    & > td[data-sticky-end] {
+      position: absolute;
+      inset-block-start: var(--space-2);
+      inset-inline-end: var(--space-3);
+      background: transparent;
+    }
+  }
+}

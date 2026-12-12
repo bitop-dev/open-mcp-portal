@@ -9,7 +9,10 @@ import { SettingsPage, SettingsSection } from "@/components/templates/settings-p
 import { Alert, ErrorAlert } from "@/components/ui/alert/alert";
 import { Button } from "@/components/ui/button/button";
 import { Card } from "@/components/ui/card/card";
-import { CellText, DataTable } from "@/components/ui/data-table/data-table";
+import { EnabledBadge } from "@/components/servers/badges";
+import { ListPage, useListFilters } from "@/components/templates/list-page";
+import { Badge } from "@/components/ui/badge/badge";
+import { CellText } from "@/components/ui/data-table/data-table";
 import { Dialog, DialogClose } from "@/components/ui/dialog/dialog";
 import { Field } from "@/components/ui/field/field";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input/input";
@@ -92,7 +95,7 @@ function Defaults({ saved, canEdit }: { saved: Settings; canEdit: boolean }) {
 
 function Inspections() {
   const [selected, setSelected] = useState<Inspection>();
-  const [search, setSearch] = useState("");
+  const { query: search } = useListFilters();
   const q = useDebounced(search.trim());
   const list = useInfiniteQuery({
     queryKey: ["admin", "personal-gateways", "list", q],
@@ -102,18 +105,18 @@ function Inspections() {
   });
   return (
     <Card title="Gateway oversight" description="Inspect selections and recent calls. Only the owner can connect or edit capabilities.">
-      <Stack gap={3}>
-        <Field label="Search personal gateways"><Input value={search} placeholder="Name, slug or owner email" onChange={(e) => setSearch(e.target.value)} /></Field>
-        {list.error && <ErrorAlert error={list.error} title="Couldn't load personal gateways" onRetry={() => void list.refetch()} />}
-        <DataTable<Inspection> caption="Personal gateway oversight" data={list.data?.pages.flatMap((p) => p.items) ?? []} getRowId={(g) => g.id}
-          loading={list.isLoading} empty="No matching personal gateways." columns={[
+      <ListPage<Inspection> id="admin-personal-gateways" caption="Personal gateway oversight"
+        search={{ label: "Search personal gateways", placeholder: "Name, slug or owner email" }} manual
+        data={list.data?.pages.flatMap((p) => p.items) ?? []} getRowId={(g) => g.id} rowLabel={(g) => g.name}
+        loading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}
+        tableProps={{ loadMore: { hasMore: Boolean(list.hasNextPage), loading: list.isFetchingNextPage, onLoadMore: () => void list.fetchNextPage() } }}
+        empty={{ title: q ? "No matching personal gateways." : "No personal gateways yet." }}
+        columns={[
             { id: "name", header: "Gateway", rowHeader: true, cell: (g) => <CellText primary={g.name} secondary={g.ownerEmail} wrap="anywhere" /> },
-            { id: "status", header: "Status", cell: (g) => g.suspensionReason ? "Suspended" : g.enabled ? "Enabled" : "Disabled" },
+            { id: "status", header: "Status", cell: (g) => g.suspensionReason ? <Badge tone="warning">Suspended</Badge> : <EnabledBadge enabled={g.enabled} /> },
             { id: "selections", header: "Selected", cell: (g) => g.selections.length },
             { id: "actions", header: "Actions", cell: (g) => <Button variant="secondary" onClick={() => setSelected(g)}>Inspect</Button> },
           ]} />
-        {list.hasNextPage && <Button variant="secondary" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</Button>}
-      </Stack>
       {selected && <Moderation gateway={selected} close={() => setSelected(undefined)} />}
     </Card>
   );

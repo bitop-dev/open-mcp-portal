@@ -53,7 +53,7 @@ export function TeamConnectionsTab({ team, canManage, account }: { team: string;
     <ErrorAlert error={list.error} title="Couldn't load shared connections" onRetry={() => void list.refetch()} />
     <ErrorAlert error={reconnect.error} title="Couldn't reconnect" />
     {list.isLoading && <p role="status">Loading shared connections…</p>}
-    {list.data?.length === 0 && <p>No shared connections yet. A team owner or admin can connect one below.</p>}
+    {list.data?.length === 0 && <p>No shared connections yet.{canManage && " Connect one below."}</p>}
     {list.data?.map((c) => <Card key={c.id} title={c.name} description={`${c.providerName} · Shared account: ${c.accountLabel || (c.status === "active" ? "Account label unavailable" : "Not connected yet")}`}>
       <div className={s.stack}>
         <p>

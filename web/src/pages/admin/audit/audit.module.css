@@ -12,3 +12,13 @@
   min-width: 10rem;
   overflow-wrap: anywhere;
 }
+
+@media (max-width: 37.5rem) {
+  .toolbar {
+    display: contents;
+  }
+
+  .target {
+    min-width: 0;
+  }
+}

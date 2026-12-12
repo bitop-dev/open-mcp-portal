@@ -14,6 +14,7 @@ import { accessLabel, capabilityCount, type MyGateway, ownerKindLabels } from ".
 import { ListPage } from "../../components/templates/list-page";
 import { terms } from "../../lib/terms";
 import { Badge } from "@/components/ui/badge/badge";
+import { PageActions } from "@/components/templates/page-actions";
 import { Button } from "@/components/ui/button/button";
 import { CellText, type DataTableColumn } from "@/components/ui/data-table/data-table";
 import { TextLink } from "@/components/ui/text-link/text-link";
@@ -80,13 +81,13 @@ const columns = (narrow: boolean): DataTableColumn<MyGateway>[] => [
 export function MyGatewaysPage() {
   const gateways = useQuery(myGatewaysQuery());
   const narrow = useMediaQuery(NARROW_QUERY);
-  const keys = <div className={s.toolbar}>
-    <Button render={<Link to="/gateways/personal" />}>Personal gateways</Button>
-    <Button variant="secondary" render={<Link to="/access-requests" />}>Request gateway access</Button>
-    <Button variant="secondary" render={<Link to="/settings/api-keys" />}>
-      <KeyRound aria-hidden /> {terms.apiKeys}
-    </Button>
-  </div>;
+  const keys = <PageActions
+    primary={<Button render={<Link to="/gateways/personal" />}>Personal gateways</Button>}
+    secondary={[
+      { label: "Request gateway access", render: <Link to="/access-requests" /> },
+      { label: terms.apiKeys, icon: <KeyRound aria-hidden />, render: <Link to="/settings/api-keys" /> },
+    ]}
+  />;
   return (
     <ListPage<MyGateway>
       id="my-gateways"

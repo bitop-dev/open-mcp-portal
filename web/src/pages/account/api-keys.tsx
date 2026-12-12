@@ -87,9 +87,10 @@ function KeyScope({ k }: { k: ApiKey }) {
 const columns: DataTableColumn<ApiKey>[] = [
   { id: "name", header: "Name", accessor: "name", rowHeader: true, hideable: false, sortable: true, cell: (k) => <CellText primary={k.name} secondary={<span className={s.mono}>{k.prefix}…</span>} /> },
   { id: "status", header: "Status", accessor: (k) => statusLabels[k.status], sortable: true, cell: (k) => <StatusBadge tone={statusTone[k.status]}>{statusLabels[k.status]}</StatusBadge> },
-  { id: "toolScope", header: "Tool scope", cell: (k) => <ScopeBadges scope={k.toolScope} /> },
-  { id: "gateways", header: "Gateways", accessor: (k) => keyScopeText(k), cell: (k) => <KeyScope k={k} /> },
-  { ...timeColumn<ApiKey>("lastUsedAt", "Last used", (k) => k.lastUsedAt), cell: (k) => (k.lastUsedAt ? <span className={s.nowrap}><RelativeTime value={k.lastUsedAt} /></span> : <span className={s.muted}>Never</span>) },
+  { id: "toolScope", defaultHiddenNarrow: true, header: "Tool scope", cell: (k) => <ScopeBadges scope={k.toolScope} /> },
+  { id: "gateways", defaultHiddenNarrow: true, header: "Gateways", accessor: (k) => keyScopeText(k), cell: (k) => <KeyScope k={k} /> },
+  { defaultHiddenNarrow: true, ...timeColumn<ApiKey>("lastUsedAt", "Last used", (k) => k.lastUsedAt),
+    cell: (k) => (k.lastUsedAt ? <span className={s.nowrap}><RelativeTime value={k.lastUsedAt} /></span> : <span className={s.muted}>Never</span>) },
   {
     id: "expiresAt",
     header: "Expires",
@@ -135,12 +136,9 @@ export function ApiKeysPage() {
               </Alert>
             )}
             <Alert tone="info">
-              Connect a client from <TextLink render={<Link to="/gateways" />}>{terms.myGateways}</TextLink>: each gateway shows the snippets to copy. Claude Code, VS Code
-              and Cursor can sign in through your browser instead (<TextLink render={<Link to="/settings/connected-apps" />}>{terms.connectedApps}</TextLink>); keys
-              are for clients that can&apos;t, and for your own scripts. For CI and shared automation, use a team&apos;s service account. Keep keys secret, and
-              revoke a key you no longer use.
+              Find client setup in <TextLink render={<Link to="/gateways" />}>{terms.myGateways}</TextLink> and browser sign-ins in <TextLink render={<Link to="/settings/connected-apps" />}>{terms.connectedApps}</TextLink>.
+              Keep keys secret. Use a team service account for shared automation. <span>Automation (CI) tokens are made by team admins under Team settings.</span>
             </Alert>
-            <Alert tone="info">Automation (CI) tokens are made by team admins under Team settings.</Alert>
           </>
         }
         caption={terms.apiKeys}

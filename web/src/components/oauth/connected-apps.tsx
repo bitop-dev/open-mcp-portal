@@ -100,13 +100,13 @@ function columns(admin: boolean): DataTableColumn<OAuthGrant>[] {
       ),
     },
     { id: "gateway", header: "Gateway", accessor: (g) => g.gateway.name, sortable: true, cell: (g) => <GatewayCell g={g} admin={admin} /> },
-    { id: "toolScope", header: "Tool scope", cell: (g) => <ScopeBadges scope={g.toolScope} /> },
-    timeColumn<OAuthGrant>("createdAt", "Connected", (g) => g.createdAt),
+    { id: "toolScope", defaultHiddenNarrow: true, header: "Tool scope", cell: (g) => <ScopeBadges scope={g.toolScope} /> },
+    { ...timeColumn<OAuthGrant>("createdAt", "Connected", (g) => g.createdAt), defaultHiddenNarrow: true },
     {
       ...timeColumn<OAuthGrant>("lastUsedAt", "Last used", (g) => g.lastUsedAt),
       cell: (g) => (g.lastUsedAt ? <span className={s.nowrap}><RelativeTime value={g.lastUsedAt} /></span> : <span className={s.muted}>Not used yet</span>),
     },
-    { ...timeColumn<OAuthGrant>("expiresAt", "Sign-in expires", (g) => g.expiresAt), cell: (g) => <Expires grant={g} /> },
+    { defaultHiddenNarrow: true, ...timeColumn<OAuthGrant>("expiresAt", "Sign-in expires", (g) => g.expiresAt), cell: (g) => <Expires grant={g} /> },
   ];
 }
 

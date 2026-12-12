@@ -172,7 +172,7 @@ export type ReviewDecision = "approve" | "reject" | "remove";
 const reviewText: Record<ReviewDecision, { title: (n: string) => string; description: string; submit: string; done: (n: string) => string }> = {
   approve: {
     title: (n) => `Approve ${n} for the catalog?`,
-    description: "It's published now, with its current capabilities approved as they are. Read them first on the Capabilities tab.",
+    description: "Review the Capabilities tab first. Approving will publish this server and approve all its current capabilities.",
     submit: "Approve and publish",
     done: (n) => `${n} is in the catalog`,
   },

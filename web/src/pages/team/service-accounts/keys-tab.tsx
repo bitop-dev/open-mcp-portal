@@ -132,9 +132,8 @@ function KeyList({ account, canManage }: { account: ServiceAccount; canManage: b
         error={keys.error}
         onRetry={() => void keys.refetch()}
         rowActions={canManage ? (k) => [{ label: "Revoke…", icon: <Trash2 aria-hidden />, danger: true, hidden: k.status !== "active", onSelect: () => setRevoking(k) }] : undefined}
-        // Create key sits in the toolbar, which shows with an empty list too.
-        empty={{ icon: <KeyRound />, title: "No keys yet.", description: "Create a key and store it in the CI system, script or agent that uses this account." }}
-        tableProps={{ toolbar: create || undefined, columnsMenuMin: 6 }}
+        empty={{ icon: <KeyRound />, title: "No keys yet.", action: create, description: "Create a key and store it in the CI system, script or agent that uses this account." }}
+        tableProps={{ toolbar: keys.data?.length ? create : undefined, columnsMenuMin: 6 }}
       />
       {creating && <CreateKeyDialog account={account} activeCount={activeCount} onClose={() => setCreating(false)} />}
       <ConfirmMutationDialog

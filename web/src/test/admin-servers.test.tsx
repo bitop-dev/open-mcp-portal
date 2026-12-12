@@ -23,6 +23,30 @@ const routes = (role: "platform_admin" | "platform_auditor" = "platform_admin", 
 });
 
 describe("Admin → MCP servers", () => {
+  it("puts the registration action in a first-use state without an empty toolbar", async () => {
+    mockApi(routes("platform_admin", pending, { "GET /v1/admin/mcp-servers": () => page([]) }));
+    renderApp("/admin/servers");
+    await screen.findByText("No MCP servers yet.");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Filters" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Add MCP server" })).toHaveLength(1);
+  });
+
+  it("keeps active filters and search available on an empty result", async () => {
+    const u = userEvent.setup();
+    mockApi(routes("platform_admin", pending, { "GET /v1/admin/mcp-servers": () => page([]) }));
+    renderApp("/admin/servers?q=unknown&changes=true");
+    await screen.findByText(/No results for .*unknown/);
+    expect(screen.getByDisplayValue("unknown")).toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Filters (2)" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Authentication")).toBeNull();
+    await u.click(toggle);
+    expect(screen.getByText("Authentication")).toBeVisible();
+    await u.click(screen.getByRole("button", { name: "Fewer filters (2)" }));
+    expect(screen.getByDisplayValue("unknown")).toBeVisible();
+  });
+
   it("lets admins register a server under an active team they manage", async () => {
     const u = userEvent.setup();
     mockApi({ ...routes(), ...shellRoutes("platform_admin", "owner") });

@@ -48,12 +48,9 @@ function columns(team: string): DataTableColumn<ServiceAccount>[] {
         />
       ),
     },
-    { id: "role", header: "Role", accessor: (a) => roleLabel(a.role), sortable: true, cell: (a) => <Badge tone={a.role === "editor" ? "info" : "neutral"}>{roleLabel(a.role)}</Badge> },
+    { id: "role", defaultHiddenNarrow: true, header: "Role", accessor: (a) => roleLabel(a.role), sortable: true, cell: (a) => <Badge tone={a.role === "editor" ? "info" : "neutral"}>{roleLabel(a.role)}</Badge> },
     { id: "enabled", header: "Status", accessor: (a) => (a.retired ? "Retired" : a.enabled ? "Enabled" : "Disabled"), sortable: true, cell: (a) => (
-        <span className={s.badges}>
-          <EnabledBadge enabled={a.enabled} />
-          {a.retired && <Badge tone="warning">Retired</Badge>}
-        </span>
+        a.retired ? <Badge tone="warning">Retired</Badge> : <EnabledBadge enabled={a.enabled} />
       ),
     },
     {
@@ -64,6 +61,7 @@ function columns(team: string): DataTableColumn<ServiceAccount>[] {
       cell: (a) => <span className={a.activeKeyCount === 0 ? s.muted : s.nowrap}>{activeKeysText(a.activeKeyCount)}</span>,
     },
     {
+      defaultHiddenNarrow: true,
       ...timeColumn<ServiceAccount>("lastUsedAt", "Last used", (a) => a.lastUsedAt),
       cell: (a) => (a.lastUsedAt ? <span className={s.nowrap}><RelativeTime value={a.lastUsedAt} /></span> : <span className={s.muted}>Never</span>),
     },
@@ -96,7 +94,7 @@ export function ServiceAccountsPage() {
       <ArchivedNotice>Its service accounts can be viewed but not changed, and their keys don&apos;t work while the team is archived.</ArchivedNotice>
       <ReadOnlyNotice what="the team's service accounts" managers change="create and manage them and their keys" />
       <Tabs value={section} onValueChange={(value) => setParams((old) => { const next = new URLSearchParams(old); if (value === "connections") next.set("tab", "connections"); else next.delete("tab"); return next; })}>
-        <TabsList aria-label="Service accounts sections"><Tab value="accounts">Accounts</Tab><Tab value="connections">Connections</Tab></TabsList>
+        <TabsList variant="pills" aria-label="Service accounts sections"><Tab value="accounts">Accounts</Tab><Tab value="connections">Connections</Tab></TabsList>
         <TabsPanel value="accounts">
       <ListPage<ServiceAccount>
         id="team-service-accounts"
@@ -114,7 +112,7 @@ export function ServiceAccountsPage() {
           { label: "Keys", render: open(a, "keys") },
           { label: "Settings", hidden: !canCreate, render: open(a, "settings") },
         ]}
-        empty={{ icon: <Bot />, title: "No service accounts yet.", description: whatIsAServiceAccount, action: create || undefined }}
+        empty={{ icon: <Bot />, title: "No service accounts yet.", description: whatIsAServiceAccount }}
         tableProps={{ columnsMenuMin: 6 }}
       />
         </TabsPanel>

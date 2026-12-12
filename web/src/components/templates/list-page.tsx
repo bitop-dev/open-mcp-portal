@@ -14,10 +14,13 @@
  * For server-side filtering read the same URL state with useListFilters(facets)
  * and pass `manual` plus the already-filtered rows.
  */
+import { SlidersHorizontal } from "lucide-react";
+import { Button } from "@/components/ui/button/button";
+import styles from "./list-page.module.css";
 import { type ReactNode, useState } from "react";
 import { type DataTableColumn, DataTable, type DataTableProps } from "@/components/ui/data-table/data-table";
 import { EmptyState } from "@/components/ui/empty-state/empty-state";
-import { type Facet, type FacetOption, type FilterValues, filterValuesFromSearchParams, filterValuesToSearchParams } from "@/components/ui/filter-bar/filter-bar";
+import { activeFilterCount, isFacetActive, type Facet, type FacetOption, type FilterValues, filterValuesFromSearchParams, filterValuesToSearchParams } from "@/components/ui/filter-bar/filter-bar";
 import { Stack } from "@/components/ui/layout/layout";
 import { PageHeader } from "@/components/ui/page-header/page-header";
 import { NARROW_QUERY, useMediaQuery } from "@/lib/bitop-utils";
@@ -180,17 +183,34 @@ export function ListPage<T>({
 }: ListPageProps<T>) {
   const filters = useListFilters(facets);
   const [hiddenColumns, setHiddenColumns] = useColumnChoice(id, columns);
-  const table = (
+  const narrow = useMediaQuery(NARROW_QUERY);
+  const [expanded, setExpanded] = useState(false);
+  const count = activeFilterCount(filters.values) + Number(Boolean(search && filters.query));
+  // Keep client-side facets registered for local matching. On server-filtered
+  // lists the request always uses the full registry, even when collapsed.
+  const compact = manual && filters.facets.length > (narrow ? 1 : 2);
+  const shown = filters.facets
+    .filter((f, i) => !compact || expanded || (!narrow && i === 0) || isFacetActive(filters.values[f.id]))
+    .map((f): Facet<T> => {
+      if (f.type !== "toggle" || f.multiple || !(narrow || (compact && f.options.length > 3))) return f;
+      return { ...f, type: "select", placeholder: f.allLabel ?? "Any" };
+    });
+  const firstUse = empty && !loading && !error && !data.length && !filters.query && !count
+    && !tableProps?.cursor && !tableProps?.loadMore?.hasMore && !tableProps?.toolbar && !tableProps?.bulkActions;
+  const table = firstUse ? (
+    <EmptyState className={styles.firstUse} size={title ? "md" : "compact"} {...empty} action={primaryAction ? undefined : empty.action} />
+  ) : (
     <DataTable<T>
       caption={caption}
       columns={columns}
       data={data}
       getRowId={getRowId}
       rowLabel={rowLabel}
+      stack
       columnsMenu
       hiddenColumns={hiddenColumns}
       onHiddenColumnsChange={setHiddenColumns}
-      facets={facets && filters.facets}
+      facets={facets && shown}
       facetValues={filters.values}
       onFacetValuesChange={filters.setValues}
       filterable={Boolean(search)}
@@ -209,7 +229,16 @@ export function ListPage<T>({
       // The row's button (in its row header) is named like its menu and checkbox.
       rowClickLabel={onRowClick ? rowLabel : undefined}
       empty={empty ? <EmptyState size="compact" icon={empty.icon} title={empty.title} description={empty.description} action={empty.action} /> : undefined}
+      className={title ? `${styles.rows} ${styles.surface}` : styles.rows}
       {...tableProps}
+      toolbar={compact ? (
+        <>
+          <Button variant="secondary" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            <SlidersHorizontal aria-hidden /> {expanded ? "Fewer filters" : "Filters"}{count > 0 && ` (${count})`}
+          </Button>
+          {tableProps?.toolbar}
+        </>
+      ) : tableProps?.toolbar}
     />
   );
   if (title === undefined) return table;

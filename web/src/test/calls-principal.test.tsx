@@ -90,6 +90,7 @@ describe("calls by principal", () => {
     renderApp("/admin/calls");
     await screen.findByRole("table", { name: "Calls" });
     await waitFor(() => expect(made.some((c) => c.url === "/v1/admin/service-accounts" && !c.search.has("team"))).toBe(true));
+    await u.click(screen.getByRole("button", { name: "Filters" }));
     await u.click(screen.getByRole("combobox", { name: "Service account" }));
     await u.type(screen.getByRole("combobox", { name: "Service account" }), "deploy");
     await u.click(await screen.findByRole("option", { name: /deploy-bot \(data-team\)/ }));

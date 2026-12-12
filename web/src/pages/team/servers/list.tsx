@@ -28,7 +28,7 @@ import { ArchivedNotice } from "../layout";
 
 /** What an MCP server is, for the empty list. */
 export const whatIsAServer =
-  "An MCP server offers tools, resources and prompts to AI clients such as Claude Code or Cursor over the Model Context Protocol. Register the remote servers your team runs: the portal reads what they offer, checks their health, and can publish them to the company catalog.";
+  "An MCP server offers tools, resources and prompts to AI clients. Register one to check its health and discover what it offers.";
 
 type PublishState = McpServer["publishState"];
 
@@ -70,7 +70,7 @@ export function TeamServersPage() {
       <ListPage<McpServer>
         id="team-servers"
         title={terms.mcpServers}
-        description={`The remote MCP servers ${team.name} runs. They're private to the team until they're published to the company catalog.`}
+        description={`Servers run by ${team.name} stay private until published to the catalog.`}
         primaryAction={add}
         notices={
           <>
@@ -101,7 +101,9 @@ export function TeamServersPage() {
             ? { icon: <Server />, title: "No servers match." }
             : { icon: <Server />, title: "No MCP servers yet.", description: whatIsAServer, action: add || undefined }
         }
-        tableProps={{ loadMore: { hasMore: Boolean(servers.hasNextPage), loading: servers.isFetchingNextPage, onLoadMore: () => void servers.fetchNextPage() } }}
+        tableProps={{
+          noResults: publishState && servers.hasNextPage ? "No matches in the servers loaded so far. Load more to keep looking." : undefined,
+          loadMore: { hasMore: Boolean(servers.hasNextPage), loading: servers.isFetchingNextPage, onLoadMore: () => void servers.fetchNextPage() } }}
       />
       {canEdit && form.id === "new" && <AddServerForm team={slug} onClose={form.close} />}
       {dialog?.kind === "publish" && <PublishDialog server={dialog.server} onClose={() => setDialog(null)} />}

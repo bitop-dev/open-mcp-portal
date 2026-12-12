@@ -44,6 +44,8 @@ export function OverviewTab({ server, scope, abilities }: Props) {
   const qc = useQueryClient();
   // Shown once, until dismissed or the page is left (not kept across a reload: the server keeps the last error).
   const [created, setCreated] = useState(() => qc.getQueryData<Schemas["McpServerCreated"]>(firstDiscoveryKey(server.id)));
+  const pendingReview = scope.kind === "admin" && server.publishState === "pending";
+  const catalog = <CatalogCard server={server} scope={scope} abilities={abilities} />;
   const dismiss = () => {
     if (!created) return;
     qc.removeQueries({ queryKey: firstDiscoveryKey(server.id) });
@@ -51,6 +53,7 @@ export function OverviewTab({ server, scope, abilities }: Props) {
   };
   return (
     <>
+      {pendingReview && catalog}
       <SetupConnectedNotice server={server} />
       <SetupNotice server={server} scope={scope} abilities={abilities} justCreated={Boolean(created?.setupRequired)} />
       {created && <FirstDiscovery created={created} onDismiss={dismiss} />}
@@ -74,7 +77,7 @@ export function OverviewTab({ server, scope, abilities }: Props) {
       <MachineCard server={server} />
       {!["oauth", "person_secret", "machine_oauth"].includes(authModeOf(server)) && <RequirementCard server={server} scope={scope} />}
       <GovernanceCard server={server} scope={scope} abilities={abilities} />
-      <CatalogCard server={server} scope={scope} abilities={abilities} />
+      {!pendingReview && catalog}
     </>
   );
 }

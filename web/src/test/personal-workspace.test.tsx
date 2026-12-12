@@ -24,7 +24,7 @@ it("switches from a team to Personal, remembers it on shared pages and switches 
   expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   expect(nav.getByRole("link", { name: "Catalog" })).toHaveAttribute("href", "/catalog");
   expect(nav.getByRole("link", { name: "API keys" })).toHaveAttribute("href", "/settings/api-keys");
-  expect(nav.getByRole("link", { name: "Connected accounts" })).toHaveAttribute("href", "/settings/connections");
+  expect(nav.getByRole("link", { name: "My connections" })).toHaveAttribute("href", "/settings/connections");
   expect(nav.queryByRole("link", { name: "Team settings" })).toBeNull();
   expect(await axe(container)).toHaveNoViolations();
   await u.click(nav.getByRole("link", { name: "Gateways" }));

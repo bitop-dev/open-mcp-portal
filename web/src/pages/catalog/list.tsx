@@ -17,7 +17,6 @@ import { countsText, healthLabels } from "../../components/servers/labels";
 import { CountsCell } from "../../components/servers/server-columns";
 import { ListPage, timeColumn, useListFilters } from "../../components/templates/list-page";
 import { terms } from "../../lib/terms";
-import { Alert } from "@/components/ui/alert/alert";
 import { CellText, type DataTableColumn } from "@/components/ui/data-table/data-table";
 import { Button } from "@/components/ui/button/button";
 import { TextLink } from "@/components/ui/text-link/text-link";
@@ -100,8 +99,7 @@ export function CatalogPage() {
       id="catalog"
       title={terms.catalog}
       primaryAction={<Button render={<Link to="/gateways/personal" search={{ form: "new" }} />}>Create personal gateway</Button>}
-      description="The company's MCP servers: published by the teams that run them, with the capabilities that were approved."
-      notices={<Alert tone="info">{gatewaysNote}</Alert>}
+      description={gatewaysNote}
       caption="Published MCP servers"
       columns={columns(narrow)}
       data={items}

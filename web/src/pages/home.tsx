@@ -11,7 +11,7 @@ import { EnabledBadge } from "../components/servers/badges";
 import { personalGatewaysKey } from "../api/queries";
 import { personalConnections } from "../components/layout/nav";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Shield, Users } from "lucide-react";
+import { ArrowRight, Network, Shield, Users } from "lucide-react";
 import { roleLabels } from "../components/roles";
 import { useJoinTeamHelp } from "../components/layout/join-team";
 import { terms } from "../lib/terms";
@@ -74,6 +74,10 @@ export function PersonalOverview() {
         actions={canCreate && <Button render={<Link to="/gateways/personal" search={{ form: "new" }} />}>Create personal gateway</Button>}
       >
         <Stack gap={4}>
+          {quota && <meter className={styles.quota} min={0} max={quota.perUserLimit} value={quota.used} aria-label="Personal gateways used" aria-valuetext={usage} />}
+          {gateways.data?.items.length === 0 && (
+            <EmptyState size="compact" icon={<Network />} title="No personal gateways yet." description="Browse the catalog to see which tools you can connect." />
+          )}
           <ErrorAlert error={gateways.error} title="Couldn't load personal gateways" onRetry={() => void gateways.refetch()} />
           {gateways.data && gateways.data.items.length > 0 && (
             <ItemGroup aria-label="Personal gateways">

@@ -42,9 +42,9 @@ function useFacets(): Facet<McpCall>[] {
   const team = params.get("team") || undefined;
   const accounts = useAdminServiceAccountOptions(team);
   return [
+    outcomeFacet,
     remoteSelect("gateway", "Gateway", "Any gateway", gateways),
     remoteSelect("server", "Server", "Any server", servers),
-    outcomeFacet,
     remoteSelect("person", "Person", "Anyone", people),
     remoteSelect("team", "Team", "Any team", teams.data ?? []),
     serviceAccountFacet(accounts),
