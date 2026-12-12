@@ -8,6 +8,14 @@ Every gateway has one MCP endpoint, `<gateway URL>/mcp/<gateway>`, for example `
 | You, from a script or a client that can't sign in | A **personal API key** (`omp_…`) | Account › API keys |
 | A pipeline, agent or job that must not depend on one person | A **service account key** (`omp_sa_…`) | Team › Service accounts |
 
+**Personal gateways** work with the owner's OAuth sign-in and personal API keys. Team service accounts
+cannot connect. An existing key scoped to all your gateways also covers new personal gateways. To give
+one agent a narrower set of tools, create a gateway under **Catalog → Create personal gateway**, save
+your selection, then create a key limited to that gateway under **Account → API keys**. Open **Connect**
+on the gateway to see its URL, client setup instructions and any accounts that need signing in.
+Use **My gateways → Personal gateways** to change the selection or turn off the endpoint. Withdrawing
+a capability from the catalog stops access even when it remains selected.
+
 All three see only what the caller may use on that gateway, checked again on every request. Credentials and
 platform gateway grants can further limit tools by owner-set class or exact exposed name (OAuth: classes only).
 Matching grants are alternatives; independent ceilings all apply. A read-only ceiling hides write, destructive

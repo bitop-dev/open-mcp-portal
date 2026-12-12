@@ -80,8 +80,26 @@ make demo         # optional, instead of all of the above: everything in Docker 
 
 ## Tests
 
+Start with the smallest test that reproduces the change. For recurring review findings,
+prefer a simpler API, a lint check or a regression test. For example, the pager test explores
+navigation sequences against expected ranges and cursors. To exercise the approval cursor
+beyond its seed cases, run
+`go test ./internal/approvals -run '^$' -fuzz '^FuzzQueueCursor$' -fuzztime 10s`.
+
+After installing web dependencies and starting Postgres, run `make verify`. Review the
+generated diff before committing. For a branch with committed migrations, run
+`make check-migrations MIGRATION_BASE="$(git merge-base HEAD origin/main)"`.
+CI compares the proposed merge with the PR base and main pushes with the previous tip.
+This checks file history and numbering. The upgrade scenario still checks compatibility.
+
+`make lint` checks transitive imports in the production Go build. Keep `pkg/ompclient`
+independent of portal internals and `cmd/omp` independent of the server store and pgx.
+Client contract tests can still compare the generated client with the server's operation list.
+
 | Command | What it runs |
 |---|---|
+| `make verify` | Migration history, generation, Go lint/build and required-DB tests, web typecheck/tests/build, styling and size |
+| `make check-migrations` | Check existing SQL against `MIGRATION_BASE` (default `HEAD`) and require sequential additions, including untracked files |
 | `make test` | All Go tests; integration tests skip when Postgres is unreachable |
 | `make test-integration` | `make deps-up`, then all Go tests with `-race`, failing instead of skipping without Postgres |
 | `make lint` | `go vet`, the gofmt check, `staticcheck` (pinned; `staticcheck.conf`) and `scripts/check-go-quality.py`: Go source files ≤ 600 lines, tests ≤ 1,000, and functions at a cyclomatic complexity of 30 or less, apart from a list that only shrinks |

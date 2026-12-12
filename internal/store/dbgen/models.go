@@ -234,6 +234,31 @@ type CaptureSetting struct {
 	UpdatedAt time.Time
 }
 
+type CatalogPolicy struct {
+	ServerID            uuid.UUID
+	Visible             bool
+	Inherited           bool
+	Audience            string
+	UserIds             []uuid.UUID
+	TeamIds             []uuid.UUID
+	GroupNames          []string
+	Personal            bool
+	Team                bool
+	Platform            bool
+	ApprovedSensitivity string
+	Revision            int64
+}
+
+type CatalogSetting struct {
+	ID              int16
+	CreationEnabled bool
+	PerUserLimit    int32
+	PersonalCeiling string
+	DefaultAudience string
+	Namespace       string
+	Revision        int64
+}
+
 type DefinitionScan struct {
 	CapabilityID   uuid.UUID
 	Fingerprint    string
@@ -274,6 +299,8 @@ type Gateway struct {
 	RateLimitPerMinute    *int64
 	AccessRequestsEnabled bool
 	MaxSensitivity        string
+	OwnerUserID           uuid.NullUUID
+	SuspensionReason      *string
 }
 
 type GatewayCapability struct {

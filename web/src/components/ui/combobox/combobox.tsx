@@ -124,6 +124,8 @@ export type ComboboxMultipleProps<V extends string = string> = ComboboxBaseProps
   onValueChange?: (value: V[], options: ComboboxOption<V>[]) => void;
   /** Accessible name of the chip list, e.g. "Selected reviewers". */
   chipsLabel?: string;
+  /** Labels for selected values outside the current search results. */
+  chipLabels?: ReadonlyMap<V, string>;
 };
 
 /** Any text, with `items` as suggestions: `value` is the text, and a picked suggestion fills in its `value`. */
@@ -206,7 +208,7 @@ function SelectCombobox<V extends string>(props: ComboboxSingleProps<V> | Combob
     return grouped ? BaseCombobox.createItems(groupOptions(items), getters) : BaseCombobox.createItems(items, getters);
   }, [items, grouped]);
 
-  const labelOf = (value: V) => byValue.get(value)?.label ?? value;
+  const labelOf = (value: V) => byValue.get(value)?.label ?? (props.multiple ? props.chipLabels?.get(value) : undefined) ?? value;
 
   const handleValueChange = (next: unknown) => {
     if (props.multiple) {

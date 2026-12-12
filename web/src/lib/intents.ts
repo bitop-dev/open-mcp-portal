@@ -1,35 +1,38 @@
-/*
- * Quick actions requested from outside a page (the command palette), such as
- * "Add member". The palette navigates to the page and requests the intent;
- * the page opens its dialog when it is (or becomes) mounted.
- */
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
 export type Intent = "add-member" | "create-team" | "create-api-key";
 
-let pending: Intent | null = null;
-const listeners = new Set<(intent: Intent) => void>();
-
-/** Asks the page that handles `intent` to run it (now, or when it mounts). */
-export function requestIntent(intent: Intent) {
-  pending = intent;
-  for (const listener of [...listeners]) listener(intent);
+declare module "@tanstack/history" {
+  interface HistoryState {
+    intent?: Intent;
+    takeover?: { param: string; id: string };
+  }
 }
 
-/** Runs `handler` when `intent` is requested while this component is mounted, or was requested just before it mounted. */
+// A blocked navigation never commits its intent. Consume the action once so
+// revisiting this history entry cannot reopen a dismissed dialog.
 export function useIntent(intent: Intent, handler: () => void) {
+  const navigate = useNavigate();
+  const requested = useLocation({ select: (location) => location.state.intent });
+  const consuming = useRef(false);
   const ref = useRef(handler);
   ref.current = handler;
   useEffect(() => {
-    const run = (requested: Intent) => {
-      if (requested !== intent) return;
-      pending = null;
-      ref.current();
-    };
-    if (pending === intent) run(intent);
-    listeners.add(run);
-    return () => {
-      listeners.delete(run);
-    };
-  }, [intent]);
+    if (requested !== intent) {
+      consuming.current = false;
+      return;
+    }
+    if (consuming.current) return;
+    consuming.current = true;
+    void navigate({
+      to: ".",
+      replace: true,
+      search: true,
+      hash: true,
+      resetScroll: false,
+      state: ({ intent: _consumed, ...rest }) => rest,
+    });
+    ref.current();
+  }, [intent, requested, navigate]);
 }

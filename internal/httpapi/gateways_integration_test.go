@@ -162,6 +162,9 @@ func sel(ids ...string) map[string]any {
 // the gateway's URL.
 func (e *gwEnv) setCaps(s *session, path string, body map[string]any) (int, []byte) {
 	e.t.Helper()
+	if strings.HasPrefix(path, "/v1/me/personal-gateways/") {
+		return s.raw("PUT", path+"/capabilities", body, ifMatch(e.gateway(s, path).Revision))
+	}
 	g := e.gateway(e.admin, "/v1/admin/gateways/"+path[strings.LastIndex(path, "/")+1:])
 	return s.raw("PUT", path+"/capabilities", body, ifMatch(g.Revision))
 }

@@ -16,7 +16,7 @@ import (
 const bumpGatewayRevision = `-- name: BumpGatewayRevision :one
 UPDATE gateways SET revision = revision + 1, updated_by = $1, updated_at = now()
 WHERE id = $2
-RETURNING id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity
+RETURNING id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason
 `
 
 type BumpGatewayRevisionParams struct {
@@ -44,6 +44,8 @@ func (q *Queries) BumpGatewayRevision(ctx context.Context, arg BumpGatewayRevisi
 		&i.RateLimitPerMinute,
 		&i.AccessRequestsEnabled,
 		&i.MaxSensitivity,
+		&i.OwnerUserID,
+		&i.SuspensionReason,
 	)
 	return i, err
 }
@@ -223,6 +225,7 @@ SELECT g.id AS gateway_id,
                            AND NOT (s.lifecycle = 'sunset' OR (s.sunset_at IS NOT NULL AND s.sunset_at <= clock_timestamp()))
                            AND (CASE s.sensitivity WHEN 'public' THEN 0 WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END)
                                <= (CASE g.max_sensitivity WHEN 'public' THEN 0 WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END)
+                           AND public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',g.owner_kind,g.owner_user_id,g.team_id,true)
                            AND ((g.owner_kind = 'team' AND s.team_id = g.team_id)
                                 OR (s.publish_state = 'published' AND c.approved_fingerprint = c.fingerprint)), false)
        )::bigint AS unavailable_count,
@@ -303,7 +306,7 @@ func (q *Queries) GetCapability(ctx context.Context, id uuid.UUID) (McpCapabilit
 }
 
 const getGateway = `-- name: GetGateway :one
-SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity FROM gateways WHERE id = $1
+SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason FROM gateways WHERE id = $1
 `
 
 func (q *Queries) GetGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
@@ -326,12 +329,14 @@ func (q *Queries) GetGateway(ctx context.Context, id uuid.UUID) (Gateway, error)
 		&i.RateLimitPerMinute,
 		&i.AccessRequestsEnabled,
 		&i.MaxSensitivity,
+		&i.OwnerUserID,
+		&i.SuspensionReason,
 	)
 	return i, err
 }
 
 const getGatewayBySlug = `-- name: GetGatewayBySlug :one
-SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity FROM gateways WHERE slug = $1
+SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason FROM gateways WHERE slug = $1
 `
 
 func (q *Queries) GetGatewayBySlug(ctx context.Context, slug string) (Gateway, error) {
@@ -354,20 +359,29 @@ func (q *Queries) GetGatewayBySlug(ctx context.Context, slug string) (Gateway, e
 		&i.RateLimitPerMinute,
 		&i.AccessRequestsEnabled,
 		&i.MaxSensitivity,
+		&i.OwnerUserID,
+		&i.SuspensionReason,
 	)
 	return i, err
 }
 
 const getGatewaySelectionItem = `-- name: GetGatewaySelectionItem :many
-SELECT c.id, c.server_id, c.kind, c.name, c.title, c.description, c.definition, c.fingerprint, c.approved_fingerprint, c.approved_by, c.approved_at, c.first_seen_at, c.last_seen_at, c.gone_at, c.requirement_mode, c.requirement_scopes, c.requires_present_person, c.tool_class, c.class_set_by, c.class_set_at, s.id, s.team_id, s.slug, s.name, s.description, s.url, s.transport, s.auth_header_name, s.auth_value_cipher, s.auth_value_hint, s.timeout_seconds, s.enabled, s.publish_state, s.publish_requested_at, s.publish_requested_by, s.publish_request_note, s.publish_reviewed_at, s.publish_reviewed_by, s.publish_review_note, s.published_at, s.refreshed_at, s.last_refresh_error, s.revision, s.created_by, s.created_at, s.updated_by, s.updated_at, s.auth_provider_id, s.auth_scopes, s.capture_payloads, s.auth_mode, s.oauth_setup_user_id, s.oauth_setup_at, s.send_identity, s.protocol_era, s.protocol_version, s.protocol_negotiated_at, s.requires_present_person, s.secret_placement, s.secret_name, s.secret_prefix, s.secret_label, s.secret_help, s.secret_setup_user_id, s.secret_setup_at, s.rate_limit_per_minute, s.max_concurrent, s.supports_tasks, s.owner_user_id, s.oncall_contact, s.sensitivity, s.last_reviewed_at, s.review_due_at, s.lifecycle, s.deprecated_at, s.sunset_at, s.replacement_server_id, s.sensitivity_confirmed_at, gc.gateway_id, gc.capability_id, gc.min_team_role, gc.added_by, gc.added_at, gc.name_override, gc.description_override, gc.constraints, gc.base_fingerprint, gc.curated_by, gc.curated_at, t.slug AS team_slug, t.name AS team_name, t.status AS team_status
+SELECT c.id, c.server_id, c.kind, c.name, c.title, c.description, c.definition, c.fingerprint, c.approved_fingerprint, c.approved_by, c.approved_at, c.first_seen_at, c.last_seen_at, c.gone_at, c.requirement_mode, c.requirement_scopes, c.requires_present_person, c.tool_class, c.class_set_by, c.class_set_at, s.id, s.team_id, s.slug, s.name, s.description, s.url, s.transport, s.auth_header_name, s.auth_value_cipher, s.auth_value_hint, s.timeout_seconds, s.enabled, s.publish_state, s.publish_requested_at, s.publish_requested_by, s.publish_request_note, s.publish_reviewed_at, s.publish_reviewed_by, s.publish_review_note, s.published_at, s.refreshed_at, s.last_refresh_error, s.revision, s.created_by, s.created_at, s.updated_by, s.updated_at, s.auth_provider_id, s.auth_scopes, s.capture_payloads, s.auth_mode, s.oauth_setup_user_id, s.oauth_setup_at, s.send_identity, s.protocol_era, s.protocol_version, s.protocol_negotiated_at, s.requires_present_person, s.secret_placement, s.secret_name, s.secret_prefix, s.secret_label, s.secret_help, s.secret_setup_user_id, s.secret_setup_at, s.rate_limit_per_minute, s.max_concurrent, s.supports_tasks, s.owner_user_id, s.oncall_contact, s.sensitivity, s.last_reviewed_at, s.review_due_at, s.lifecycle, s.deprecated_at, s.sunset_at, s.replacement_server_id, s.sensitivity_confirmed_at, gc.gateway_id, gc.capability_id, gc.min_team_role, gc.added_by, gc.added_at, gc.name_override, gc.description_override, gc.constraints, gc.base_fingerprint, gc.curated_by, gc.curated_at,
+       public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',g.owner_kind,COALESCE(g.owner_user_id,$1::uuid),
+         CASE WHEN $2::bool THEN g.team_id ELSE $3::uuid END,$2::bool)::boolean AS policy_allowed,
+       t.slug AS team_slug, t.name AS team_name, t.status AS team_status
 FROM gateway_capabilities gc
+JOIN gateways g ON g.id = gc.gateway_id
 JOIN mcp_capabilities c ON c.id = gc.capability_id
 JOIN mcp_servers s ON s.id = c.server_id
 JOIN teams t ON t.id = s.team_id
-WHERE gc.gateway_id = $1 AND gc.capability_id = $2
+WHERE gc.gateway_id = $4 AND gc.capability_id = $5
 `
 
 type GetGatewaySelectionItemParams struct {
+	Viewer       uuid.NullUUID
+	Managing     bool
+	ServiceTeam  uuid.NullUUID
 	GatewayID    uuid.UUID
 	CapabilityID uuid.UUID
 }
@@ -376,6 +390,7 @@ type GetGatewaySelectionItemRow struct {
 	McpCapability     McpCapability
 	McpServer         McpServer
 	GatewayCapability GatewayCapability
+	PolicyAllowed     bool
 	TeamSlug          string
 	TeamName          string
 	TeamStatus        string
@@ -385,7 +400,13 @@ type GetGatewaySelectionItemRow struct {
 // returns it (no row: not selected). A call re-checks its one tool with this
 // instead of reading the whole selection again.
 func (q *Queries) GetGatewaySelectionItem(ctx context.Context, arg GetGatewaySelectionItemParams) ([]GetGatewaySelectionItemRow, error) {
-	rows, err := q.db.Query(ctx, getGatewaySelectionItem, arg.GatewayID, arg.CapabilityID)
+	rows, err := q.db.Query(ctx, getGatewaySelectionItem,
+		arg.Viewer,
+		arg.Managing,
+		arg.ServiceTeam,
+		arg.GatewayID,
+		arg.CapabilityID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -483,6 +504,7 @@ func (q *Queries) GetGatewaySelectionItem(ctx context.Context, arg GetGatewaySel
 			&i.GatewayCapability.BaseFingerprint,
 			&i.GatewayCapability.CuratedBy,
 			&i.GatewayCapability.CuratedAt,
+			&i.PolicyAllowed,
 			&i.TeamSlug,
 			&i.TeamName,
 			&i.TeamStatus,
@@ -498,7 +520,7 @@ func (q *Queries) GetGatewaySelectionItem(ctx context.Context, arg GetGatewaySel
 }
 
 const getGatewayView = `-- name: GetGatewayView :one
-SELECT g.id, g.slug, g.name, g.description, g.owner_kind, g.team_id, g.enabled, g.capture_payloads, g.revision, g.created_by, g.created_at, g.updated_by, g.updated_at, g.rate_limit_per_minute, g.access_requests_enabled, g.max_sensitivity, COALESCE(t.slug, '')::text AS team_slug, COALESCE(t.name, '')::text AS team_name
+SELECT g.id, g.slug, g.name, g.description, g.owner_kind, g.team_id, g.enabled, g.capture_payloads, g.revision, g.created_by, g.created_at, g.updated_by, g.updated_at, g.rate_limit_per_minute, g.access_requests_enabled, g.max_sensitivity, g.owner_user_id, g.suspension_reason, COALESCE(t.slug, '')::text AS team_slug, COALESCE(t.name, '')::text AS team_name
 FROM gateways g
 LEFT JOIN teams t ON t.id = g.team_id
 WHERE g.id = $1
@@ -530,19 +552,56 @@ func (q *Queries) GetGatewayView(ctx context.Context, id uuid.UUID) (GetGatewayV
 		&i.Gateway.RateLimitPerMinute,
 		&i.Gateway.AccessRequestsEnabled,
 		&i.Gateway.MaxSensitivity,
+		&i.Gateway.OwnerUserID,
+		&i.Gateway.SuspensionReason,
 		&i.TeamSlug,
 		&i.TeamName,
 	)
 	return i, err
 }
 
+const getPersonalGateway = `-- name: GetPersonalGateway :one
+SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason FROM gateways WHERE id = $1 AND owner_user_id = $2
+`
+
+type GetPersonalGatewayParams struct {
+	ID          uuid.UUID
+	OwnerUserID uuid.NullUUID
+}
+
+func (q *Queries) GetPersonalGateway(ctx context.Context, arg GetPersonalGatewayParams) (Gateway, error) {
+	row := q.db.QueryRow(ctx, getPersonalGateway, arg.ID, arg.OwnerUserID)
+	var i Gateway
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.OwnerKind,
+		&i.TeamID,
+		&i.Enabled,
+		&i.CapturePayloads,
+		&i.Revision,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+		&i.RateLimitPerMinute,
+		&i.AccessRequestsEnabled,
+		&i.MaxSensitivity,
+		&i.OwnerUserID,
+		&i.SuspensionReason,
+	)
+	return i, err
+}
+
 const insertGateway = `-- name: InsertGateway :one
 
-INSERT INTO gateways (id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, rate_limit_per_minute,
+INSERT INTO gateways (id, slug, name, description, owner_kind, team_id, owner_user_id, enabled, capture_payloads, rate_limit_per_minute,
                       created_by, updated_by, max_sensitivity)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $10, $11)
-RETURNING id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11, $11, $12)
+RETURNING id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason
 `
 
 type InsertGatewayParams struct {
@@ -552,6 +611,7 @@ type InsertGatewayParams struct {
 	Description        string
 	OwnerKind          string
 	TeamID             uuid.NullUUID
+	OwnerUserID        uuid.NullUUID
 	Enabled            bool
 	CapturePayloads    bool
 	RateLimitPerMinute *int64
@@ -568,6 +628,7 @@ func (q *Queries) InsertGateway(ctx context.Context, arg InsertGatewayParams) (G
 		arg.Description,
 		arg.OwnerKind,
 		arg.TeamID,
+		arg.OwnerUserID,
 		arg.Enabled,
 		arg.CapturePayloads,
 		arg.RateLimitPerMinute,
@@ -592,6 +653,8 @@ func (q *Queries) InsertGateway(ctx context.Context, arg InsertGatewayParams) (G
 		&i.RateLimitPerMinute,
 		&i.AccessRequestsEnabled,
 		&i.MaxSensitivity,
+		&i.OwnerUserID,
+		&i.SuspensionReason,
 	)
 	return i, err
 }
@@ -711,25 +774,28 @@ FROM mcp_capabilities c
 JOIN mcp_servers s ON s.id = c.server_id
 JOIN teams t ON t.id = s.team_id
 WHERE c.kind IN ('tool', 'prompt', 'resource', 'resource_template') AND c.gone_at IS NULL AND s.enabled AND t.status = 'active'
+  AND public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',$1::text,$2::uuid,$3::uuid,true)
   AND (c.kind <> 'resource_template' OR c.name ~ '^([^{}]|\{\+?[A-Za-z0-9_]([A-Za-z0-9_.]|%[0-9A-Fa-f]{2})*\})*$')
-  AND (($1::uuid IS NOT NULL AND s.team_id = $1::uuid)
+  AND (($3::uuid IS NOT NULL AND s.team_id = $3::uuid)
        OR (s.publish_state = 'published' AND c.approved_fingerprint = c.fingerprint))
-  AND ($2::text IS NULL OR c.kind = $2::text)
-  AND ($3::uuid IS NULL OR s.id = $3::uuid)
-  AND (NOT $4::bool OR c.id = ANY($5::uuid[]))
-  AND ($6::text IS NULL
-       OR c.name ILIKE '%' || $6::text || '%' ESCAPE '\'
-       OR c.title ILIKE '%' || $6::text || '%' ESCAPE '\'
-       OR s.name ILIKE '%' || $6::text || '%' ESCAPE '\'
-       OR s.slug ILIKE '%' || $6::text || '%' ESCAPE '\')
-  AND ($7::text IS NULL
-       OR (s.name, s.id, c.name, c.id) > ($7::text, $8::uuid,
-                                          $9::text, $10::uuid))
+  AND ($4::text IS NULL OR c.kind = $4::text)
+  AND ($5::uuid IS NULL OR s.id = $5::uuid)
+  AND (NOT $6::bool OR c.id = ANY($7::uuid[]))
+  AND ($8::text IS NULL
+       OR c.name ILIKE '%' || $8::text || '%' ESCAPE '\'
+       OR c.title ILIKE '%' || $8::text || '%' ESCAPE '\'
+       OR s.name ILIKE '%' || $8::text || '%' ESCAPE '\'
+       OR s.slug ILIKE '%' || $8::text || '%' ESCAPE '\')
+  AND ($9::text IS NULL
+       OR (s.name, s.id, c.name, c.id) > ($9::text, $10::uuid,
+                                          $11::text, $12::uuid))
 ORDER BY s.name, s.id, c.name, c.id
-LIMIT $11
+LIMIT $13
 `
 
 type ListGatewayOptionsParams struct {
+	GatewayKind     string
+	Viewer          uuid.NullUUID
 	TeamID          uuid.NullUUID
 	Kind            *string
 	ServerID        uuid.NullUUID
@@ -774,6 +840,8 @@ type ListGatewayOptionsRow struct {
 // server; search is LIKE-escaped by the caller.
 func (q *Queries) ListGatewayOptions(ctx context.Context, arg ListGatewayOptionsParams) ([]ListGatewayOptionsRow, error) {
 	rows, err := q.db.Query(ctx, listGatewayOptions,
+		arg.GatewayKind,
+		arg.Viewer,
 		arg.TeamID,
 		arg.Kind,
 		arg.ServerID,
@@ -824,29 +892,46 @@ func (q *Queries) ListGatewayOptions(ctx context.Context, arg ListGatewayOptions
 }
 
 const listGatewaySelection = `-- name: ListGatewaySelection :many
-SELECT c.id, c.server_id, c.kind, c.name, c.title, c.description, c.definition, c.fingerprint, c.approved_fingerprint, c.approved_by, c.approved_at, c.first_seen_at, c.last_seen_at, c.gone_at, c.requirement_mode, c.requirement_scopes, c.requires_present_person, c.tool_class, c.class_set_by, c.class_set_at, s.id, s.team_id, s.slug, s.name, s.description, s.url, s.transport, s.auth_header_name, s.auth_value_cipher, s.auth_value_hint, s.timeout_seconds, s.enabled, s.publish_state, s.publish_requested_at, s.publish_requested_by, s.publish_request_note, s.publish_reviewed_at, s.publish_reviewed_by, s.publish_review_note, s.published_at, s.refreshed_at, s.last_refresh_error, s.revision, s.created_by, s.created_at, s.updated_by, s.updated_at, s.auth_provider_id, s.auth_scopes, s.capture_payloads, s.auth_mode, s.oauth_setup_user_id, s.oauth_setup_at, s.send_identity, s.protocol_era, s.protocol_version, s.protocol_negotiated_at, s.requires_present_person, s.secret_placement, s.secret_name, s.secret_prefix, s.secret_label, s.secret_help, s.secret_setup_user_id, s.secret_setup_at, s.rate_limit_per_minute, s.max_concurrent, s.supports_tasks, s.owner_user_id, s.oncall_contact, s.sensitivity, s.last_reviewed_at, s.review_due_at, s.lifecycle, s.deprecated_at, s.sunset_at, s.replacement_server_id, s.sensitivity_confirmed_at, gc.gateway_id, gc.capability_id, gc.min_team_role, gc.added_by, gc.added_at, gc.name_override, gc.description_override, gc.constraints, gc.base_fingerprint, gc.curated_by, gc.curated_at, t.slug AS team_slug, t.name AS team_name, t.status AS team_status
+SELECT c.id, c.server_id, c.kind, c.name, c.title, c.description, c.definition, c.fingerprint, c.approved_fingerprint, c.approved_by, c.approved_at, c.first_seen_at, c.last_seen_at, c.gone_at, c.requirement_mode, c.requirement_scopes, c.requires_present_person, c.tool_class, c.class_set_by, c.class_set_at, s.id, s.team_id, s.slug, s.name, s.description, s.url, s.transport, s.auth_header_name, s.auth_value_cipher, s.auth_value_hint, s.timeout_seconds, s.enabled, s.publish_state, s.publish_requested_at, s.publish_requested_by, s.publish_request_note, s.publish_reviewed_at, s.publish_reviewed_by, s.publish_review_note, s.published_at, s.refreshed_at, s.last_refresh_error, s.revision, s.created_by, s.created_at, s.updated_by, s.updated_at, s.auth_provider_id, s.auth_scopes, s.capture_payloads, s.auth_mode, s.oauth_setup_user_id, s.oauth_setup_at, s.send_identity, s.protocol_era, s.protocol_version, s.protocol_negotiated_at, s.requires_present_person, s.secret_placement, s.secret_name, s.secret_prefix, s.secret_label, s.secret_help, s.secret_setup_user_id, s.secret_setup_at, s.rate_limit_per_minute, s.max_concurrent, s.supports_tasks, s.owner_user_id, s.oncall_contact, s.sensitivity, s.last_reviewed_at, s.review_due_at, s.lifecycle, s.deprecated_at, s.sunset_at, s.replacement_server_id, s.sensitivity_confirmed_at, gc.gateway_id, gc.capability_id, gc.min_team_role, gc.added_by, gc.added_at, gc.name_override, gc.description_override, gc.constraints, gc.base_fingerprint, gc.curated_by, gc.curated_at,
+       public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',g.owner_kind,COALESCE(g.owner_user_id,$1::uuid),
+         CASE WHEN $2::bool THEN g.team_id ELSE $3::uuid END,$2::bool)::boolean AS policy_allowed,
+       t.slug AS team_slug, t.name AS team_name, t.status AS team_status
 FROM gateway_capabilities gc
+JOIN gateways g ON g.id = gc.gateway_id
 JOIN mcp_capabilities c ON c.id = gc.capability_id
 JOIN mcp_servers s ON s.id = c.server_id
 JOIN teams t ON t.id = s.team_id
-WHERE gc.gateway_id = $1
-ORDER BY s.name, s.id,
+WHERE gc.gateway_id = ANY($4::uuid[])
+ORDER BY gc.gateway_id, s.name, s.id,
          CASE c.kind WHEN 'tool' THEN 0 WHEN 'prompt' THEN 1 WHEN 'resource' THEN 2 ELSE 3 END, c.name
 `
+
+type ListGatewaySelectionParams struct {
+	Viewer      uuid.NullUUID
+	Managing    bool
+	ServiceTeam uuid.NullUUID
+	GatewayIds  []uuid.UUID
+}
 
 type ListGatewaySelectionRow struct {
 	McpCapability     McpCapability
 	McpServer         McpServer
 	GatewayCapability GatewayCapability
+	PolicyAllowed     bool
 	TeamSlug          string
 	TeamName          string
 	TeamStatus        string
 }
 
-// A gateway's selected capabilities with their servers and the servers'
+// Selected capabilities across one or more gateways with their servers and the servers'
 // teams, ordered by server and name (tools, prompts, resources, templates).
-func (q *Queries) ListGatewaySelection(ctx context.Context, gatewayID uuid.UUID) ([]ListGatewaySelectionRow, error) {
-	rows, err := q.db.Query(ctx, listGatewaySelection, gatewayID)
+func (q *Queries) ListGatewaySelection(ctx context.Context, arg ListGatewaySelectionParams) ([]ListGatewaySelectionRow, error) {
+	rows, err := q.db.Query(ctx, listGatewaySelection,
+		arg.Viewer,
+		arg.Managing,
+		arg.ServiceTeam,
+		arg.GatewayIds,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -944,6 +1029,7 @@ func (q *Queries) ListGatewaySelection(ctx context.Context, gatewayID uuid.UUID)
 			&i.GatewayCapability.BaseFingerprint,
 			&i.GatewayCapability.CuratedBy,
 			&i.GatewayCapability.CuratedAt,
+			&i.PolicyAllowed,
 			&i.TeamSlug,
 			&i.TeamName,
 			&i.TeamStatus,
@@ -959,26 +1045,29 @@ func (q *Queries) ListGatewaySelection(ctx context.Context, gatewayID uuid.UUID)
 }
 
 const listGateways = `-- name: ListGateways :many
-SELECT g.id, g.slug, g.name, g.description, g.owner_kind, g.team_id, g.enabled, g.capture_payloads, g.revision, g.created_by, g.created_at, g.updated_by, g.updated_at, g.rate_limit_per_minute, g.access_requests_enabled, g.max_sensitivity, COALESCE(t.slug, '')::text AS team_slug, COALESCE(t.name, '')::text AS team_name
+SELECT g.id, g.slug, g.name, g.description, g.owner_kind, g.team_id, g.enabled, g.capture_payloads, g.revision, g.created_by, g.created_at, g.updated_by, g.updated_at, g.rate_limit_per_minute, g.access_requests_enabled, g.max_sensitivity, g.owner_user_id, g.suspension_reason, COALESCE(t.slug, '')::text AS team_slug, COALESCE(t.name, '')::text AS team_name
 FROM gateways g
 LEFT JOIN teams t ON t.id = g.team_id
-WHERE ($1::uuid IS NULL OR g.team_id = $1::uuid)
-  AND ($2::text IS NULL OR g.owner_kind = $2::text)
-  AND ($3::text IS NULL
-       OR g.name ILIKE '%' || $3::text || '%' ESCAPE '\'
-       OR g.slug ILIKE '%' || $3::text || '%' ESCAPE '\')
-  AND ($4::text IS NULL OR (g.name, g.id) > ($4::text, $5::uuid))
+WHERE (g.owner_user_id = $1::uuid
+       OR ($1::uuid IS NULL AND g.owner_user_id IS NULL))
+  AND ($2::uuid IS NULL OR g.team_id = $2::uuid)
+  AND ($3::text IS NULL OR g.owner_kind = $3::text)
+  AND ($4::text IS NULL
+       OR g.name ILIKE '%' || $4::text || '%' ESCAPE '\'
+       OR g.slug ILIKE '%' || $4::text || '%' ESCAPE '\')
+  AND ($5::text IS NULL OR (g.name, g.id) > ($5::text, $6::uuid))
 ORDER BY g.name, g.id
-LIMIT $6
+LIMIT $7
 `
 
 type ListGatewaysParams struct {
-	TeamID    uuid.NullUUID
-	OwnerKind *string
-	Search    *string
-	AfterName *string
-	AfterID   uuid.NullUUID
-	PageSize  int32
+	OwnerUserID uuid.NullUUID
+	TeamID      uuid.NullUUID
+	OwnerKind   *string
+	Search      *string
+	AfterName   *string
+	AfterID     uuid.NullUUID
+	PageSize    int32
 }
 
 type ListGatewaysRow struct {
@@ -991,6 +1080,7 @@ type ListGatewaysRow struct {
 // search is LIKE-escaped by the caller.
 func (q *Queries) ListGateways(ctx context.Context, arg ListGatewaysParams) ([]ListGatewaysRow, error) {
 	rows, err := q.db.Query(ctx, listGateways,
+		arg.OwnerUserID,
 		arg.TeamID,
 		arg.OwnerKind,
 		arg.Search,
@@ -1022,6 +1112,8 @@ func (q *Queries) ListGateways(ctx context.Context, arg ListGatewaysParams) ([]L
 			&i.Gateway.RateLimitPerMinute,
 			&i.Gateway.AccessRequestsEnabled,
 			&i.Gateway.MaxSensitivity,
+			&i.Gateway.OwnerUserID,
+			&i.Gateway.SuspensionReason,
 			&i.TeamSlug,
 			&i.TeamName,
 		); err != nil {
@@ -1036,7 +1128,7 @@ func (q *Queries) ListGateways(ctx context.Context, arg ListGatewaysParams) ([]L
 }
 
 const listGatewaysForServiceAccount = `-- name: ListGatewaysForServiceAccount :many
-SELECT g.id, g.slug, g.name, g.description, g.owner_kind, g.team_id, g.enabled, g.capture_payloads, g.revision, g.created_by, g.created_at, g.updated_by, g.updated_at, g.rate_limit_per_minute, g.access_requests_enabled, g.max_sensitivity, COALESCE(t.slug, '')::text AS team_slug, COALESCE(t.name, '')::text AS team_name
+SELECT g.id, g.slug, g.name, g.description, g.owner_kind, g.team_id, g.enabled, g.capture_payloads, g.revision, g.created_by, g.created_at, g.updated_by, g.updated_at, g.rate_limit_per_minute, g.access_requests_enabled, g.max_sensitivity, g.owner_user_id, g.suspension_reason, COALESCE(t.slug, '')::text AS team_slug, COALESCE(t.name, '')::text AS team_name
 FROM gateways g
 LEFT JOIN teams t ON t.id = g.team_id
 WHERE g.enabled
@@ -1082,6 +1174,8 @@ func (q *Queries) ListGatewaysForServiceAccount(ctx context.Context, teamID uuid
 			&i.Gateway.RateLimitPerMinute,
 			&i.Gateway.AccessRequestsEnabled,
 			&i.Gateway.MaxSensitivity,
+			&i.Gateway.OwnerUserID,
+			&i.Gateway.SuspensionReason,
 			&i.TeamSlug,
 			&i.TeamName,
 		); err != nil {
@@ -1096,7 +1190,7 @@ func (q *Queries) ListGatewaysForServiceAccount(ctx context.Context, teamID uuid
 }
 
 const listGatewaysForUser = `-- name: ListGatewaysForUser :many
-SELECT g.id, g.slug, g.name, g.description, g.owner_kind, g.team_id, g.enabled, g.capture_payloads, g.revision, g.created_by, g.created_at, g.updated_by, g.updated_at, g.rate_limit_per_minute, g.access_requests_enabled, g.max_sensitivity, COALESCE(t.slug, '')::text AS team_slug, COALESCE(t.name, '')::text AS team_name,
+SELECT g.id, g.slug, g.name, g.description, g.owner_kind, g.team_id, g.enabled, g.capture_payloads, g.revision, g.created_by, g.created_at, g.updated_by, g.updated_at, g.rate_limit_per_minute, g.access_requests_enabled, g.max_sensitivity, g.owner_user_id, g.suspension_reason, COALESCE(t.slug, '')::text AS team_slug, COALESCE(t.name, '')::text AS team_name,
        COALESCE(m.role, '')::text AS member_role,
        ARRAY(SELECT DISTINCT gg.subject_kind FROM gateway_grants gg
              WHERE gg.gateway_id = g.id
@@ -1112,7 +1206,8 @@ FROM gateways g
 LEFT JOIN teams t ON t.id = g.team_id
 LEFT JOIN team_members m ON g.owner_kind = 'team' AND m.team_id = g.team_id AND m.user_id = $1
 WHERE g.enabled
-  AND ((g.owner_kind = 'team' AND m.user_id IS NOT NULL AND t.status = 'active')
+  AND ((g.owner_kind = 'personal' AND g.owner_user_id = $1)
+       OR (g.owner_kind = 'team' AND m.user_id IS NOT NULL AND t.status = 'active')
        OR (g.owner_kind = 'platform' AND EXISTS (
             SELECT 1 FROM gateway_grants gg
             WHERE gg.gateway_id = g.id
@@ -1166,6 +1261,8 @@ func (q *Queries) ListGatewaysForUser(ctx context.Context, arg ListGatewaysForUs
 			&i.Gateway.RateLimitPerMinute,
 			&i.Gateway.AccessRequestsEnabled,
 			&i.Gateway.MaxSensitivity,
+			&i.Gateway.OwnerUserID,
+			&i.Gateway.SuspensionReason,
 			&i.TeamSlug,
 			&i.TeamName,
 			&i.MemberRole,
@@ -1183,7 +1280,7 @@ func (q *Queries) ListGatewaysForUser(ctx context.Context, arg ListGatewaysForUs
 }
 
 const listUsableGatewayCandidates = `-- name: ListUsableGatewayCandidates :many
-SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity FROM gateways WHERE id = ANY($1::uuid[])
+SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason FROM gateways WHERE id = ANY($1::uuid[])
 `
 
 // Gateways by ID, for checking which a person may use (API key scopes).
@@ -1213,6 +1310,8 @@ func (q *Queries) ListUsableGatewayCandidates(ctx context.Context, ids []uuid.UU
 			&i.RateLimitPerMinute,
 			&i.AccessRequestsEnabled,
 			&i.MaxSensitivity,
+			&i.OwnerUserID,
+			&i.SuspensionReason,
 		); err != nil {
 			return nil, err
 		}
@@ -1257,7 +1356,7 @@ func (q *Queries) LockCapabilityForCuration(ctx context.Context, id uuid.UUID) (
 }
 
 const lockGateway = `-- name: LockGateway :one
-SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity FROM gateways WHERE id = $1 FOR UPDATE
+SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason FROM gateways WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockGateway(ctx context.Context, id uuid.UUID) (Gateway, error) {
@@ -1280,6 +1379,43 @@ func (q *Queries) LockGateway(ctx context.Context, id uuid.UUID) (Gateway, error
 		&i.RateLimitPerMinute,
 		&i.AccessRequestsEnabled,
 		&i.MaxSensitivity,
+		&i.OwnerUserID,
+		&i.SuspensionReason,
+	)
+	return i, err
+}
+
+const lockPersonalGateway = `-- name: LockPersonalGateway :one
+SELECT id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason FROM gateways WHERE id = $1 AND owner_user_id = $2 FOR UPDATE
+`
+
+type LockPersonalGatewayParams struct {
+	ID          uuid.UUID
+	OwnerUserID uuid.NullUUID
+}
+
+func (q *Queries) LockPersonalGateway(ctx context.Context, arg LockPersonalGatewayParams) (Gateway, error) {
+	row := q.db.QueryRow(ctx, lockPersonalGateway, arg.ID, arg.OwnerUserID)
+	var i Gateway
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.OwnerKind,
+		&i.TeamID,
+		&i.Enabled,
+		&i.CapturePayloads,
+		&i.Revision,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+		&i.RateLimitPerMinute,
+		&i.AccessRequestsEnabled,
+		&i.MaxSensitivity,
+		&i.OwnerUserID,
+		&i.SuspensionReason,
 	)
 	return i, err
 }
@@ -1338,7 +1474,7 @@ SET name = $1, description = $2, enabled = $3, capture_payloads = $4,
     rate_limit_per_minute = $5, max_sensitivity = $6,
     revision = revision + 1, updated_by = $7, updated_at = now()
 WHERE id = $8
-RETURNING id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity
+RETURNING id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason
 `
 
 type UpdateGatewayParams struct {
@@ -1381,6 +1517,8 @@ func (q *Queries) UpdateGateway(ctx context.Context, arg UpdateGatewayParams) (G
 		&i.RateLimitPerMinute,
 		&i.AccessRequestsEnabled,
 		&i.MaxSensitivity,
+		&i.OwnerUserID,
+		&i.SuspensionReason,
 	)
 	return i, err
 }

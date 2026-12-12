@@ -64,6 +64,7 @@ The UI routes on `type` (+ `id`, `teamSlug`); the same `LinkTarget` is used by i
 | `servers` | none | yes | `/teams/$team/servers?publishState=pending` |
 | `review_queue` | none | none | `/admin/publishing` |
 | `gateways` | none | none | `/admin/gateways` |
+| `personal_gateways` | none | none | `/gateways/personal` for private server lifecycle notices |
 | `service_account` / `service_accounts` | account ID / none | yes | `/teams/$team/service-accounts[/$id]` |
 | `automation_tokens` | none | none | `/admin/automation-tokens` |
 | `team_automation_tokens` | none | yes | `/teams/$team/settings?tab=automation-tokens` |

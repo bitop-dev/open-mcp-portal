@@ -247,26 +247,44 @@ func (q *Queries) InsertGatewaySteward(ctx context.Context, arg InsertGatewaySte
 }
 
 const listAccessRequests = `-- name: ListAccessRequests :many
-SELECT ar.id, ar.gateway_id, ar.requester_user_id, ar.subject_kind, ar.team_id, ar.reason, ar.status, ar.decided_by, ar.decided_at, ar.decision_note, ar.grant_id, ar.grant_expires_at, ar.created_at FROM access_requests ar JOIN users actor ON actor.id = $1 AND actor.status = 'active'
-WHERE ((NOT $2::bool AND ar.requester_user_id = actor.id)
-    OR ($2::bool AND ar.requester_user_id <> actor.id AND (actor.platform_role = 'platform_admin'
+SELECT ar.id, ar.gateway_id, ar.requester_user_id, ar.subject_kind, ar.team_id, ar.reason, ar.status, ar.decided_by, ar.decided_at, ar.decision_note, ar.grant_id, ar.grant_expires_at, ar.created_at, g.name AS gateway_name, requester.display_name AS requester_name,
+    coalesce(t.name, '')::text AS team_name,
+    ($1::bool AND ar.status = 'pending' AND g.owner_kind = 'platform'
+        AND g.enabled AND g.access_requests_enabled AND requester.status = 'active'
+        AND (ar.team_id IS NULL OR (t.status = 'active' AND EXISTS (
+            SELECT 1 FROM team_members m WHERE m.team_id = ar.team_id
+            AND m.user_id = ar.requester_user_id AND m.role IN ('owner', 'admin')))))::bool AS can_decide
+FROM access_requests ar JOIN users actor ON actor.id = $2 AND actor.status = 'active'
+JOIN gateways g ON g.id = ar.gateway_id
+JOIN users requester ON requester.id = ar.requester_user_id
+LEFT JOIN teams t ON t.id = ar.team_id
+WHERE ((NOT $1::bool AND ar.requester_user_id = actor.id)
+    OR ($1::bool AND ar.requester_user_id <> actor.id AND (actor.platform_role = 'platform_admin'
         OR EXISTS (SELECT 1 FROM gateway_stewards gs WHERE gs.gateway_id = ar.gateway_id AND gs.user_id = actor.id))))
     AND (NOT $3::bool OR ar.status = 'pending')
 ORDER BY ar.created_at DESC, ar.id DESC LIMIT $5::integer OFFSET $4::integer
 `
 
 type ListAccessRequestsParams struct {
-	ActorID     uuid.UUID
 	Review      bool
+	ActorID     uuid.UUID
 	PendingOnly bool
 	PageOffset  int32
 	PageLimit   int32
 }
 
-func (q *Queries) ListAccessRequests(ctx context.Context, arg ListAccessRequestsParams) ([]AccessRequest, error) {
+type ListAccessRequestsRow struct {
+	AccessRequest AccessRequest
+	GatewayName   string
+	RequesterName string
+	TeamName      string
+	CanDecide     bool
+}
+
+func (q *Queries) ListAccessRequests(ctx context.Context, arg ListAccessRequestsParams) ([]ListAccessRequestsRow, error) {
 	rows, err := q.db.Query(ctx, listAccessRequests,
-		arg.ActorID,
 		arg.Review,
+		arg.ActorID,
 		arg.PendingOnly,
 		arg.PageOffset,
 		arg.PageLimit,
@@ -275,23 +293,27 @@ func (q *Queries) ListAccessRequests(ctx context.Context, arg ListAccessRequests
 		return nil, err
 	}
 	defer rows.Close()
-	items := []AccessRequest{}
+	items := []ListAccessRequestsRow{}
 	for rows.Next() {
-		var i AccessRequest
+		var i ListAccessRequestsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.GatewayID,
-			&i.RequesterUserID,
-			&i.SubjectKind,
-			&i.TeamID,
-			&i.Reason,
-			&i.Status,
-			&i.DecidedBy,
-			&i.DecidedAt,
-			&i.DecisionNote,
-			&i.GrantID,
-			&i.GrantExpiresAt,
-			&i.CreatedAt,
+			&i.AccessRequest.ID,
+			&i.AccessRequest.GatewayID,
+			&i.AccessRequest.RequesterUserID,
+			&i.AccessRequest.SubjectKind,
+			&i.AccessRequest.TeamID,
+			&i.AccessRequest.Reason,
+			&i.AccessRequest.Status,
+			&i.AccessRequest.DecidedBy,
+			&i.AccessRequest.DecidedAt,
+			&i.AccessRequest.DecisionNote,
+			&i.AccessRequest.GrantID,
+			&i.AccessRequest.GrantExpiresAt,
+			&i.AccessRequest.CreatedAt,
+			&i.GatewayName,
+			&i.RequesterName,
+			&i.TeamName,
+			&i.CanDecide,
 		); err != nil {
 			return nil, err
 		}
@@ -472,7 +494,7 @@ func (q *Queries) PendingAccessRequestsForUser(ctx context.Context, userID uuid.
 const setGatewayAccessRequests = `-- name: SetGatewayAccessRequests :one
 UPDATE gateways SET access_requests_enabled = $1, revision = revision + 1,
     updated_by = $2, updated_at = clock_timestamp()
-WHERE id = $3 RETURNING id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity
+WHERE id = $3 RETURNING id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, revision, created_by, created_at, updated_by, updated_at, rate_limit_per_minute, access_requests_enabled, max_sensitivity, owner_user_id, suspension_reason
 `
 
 type SetGatewayAccessRequestsParams struct {
@@ -501,6 +523,8 @@ func (q *Queries) SetGatewayAccessRequests(ctx context.Context, arg SetGatewayAc
 		&i.RateLimitPerMinute,
 		&i.AccessRequestsEnabled,
 		&i.MaxSensitivity,
+		&i.OwnerUserID,
+		&i.SuspensionReason,
 	)
 	return i, err
 }

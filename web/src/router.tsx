@@ -38,6 +38,7 @@ const pages = {
   adminServers: () => import("./pages/admin/servers/routes"),
   adminNetworks: () => import("./pages/admin/networks/routes"),
   teamGateways: () => import("./pages/team/gateways/routes"),
+  personalGateways: () => import("./pages/gateways/personal"),
   myGateways: () => import("./pages/gateways/routes"),
   adminGateways: () => import("./pages/admin/gateways/routes"),
   oauth: () => import("./pages/oauth/routes"),
@@ -160,6 +161,18 @@ const myGatewaysRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): Record<string, unknown> => s,
   component: lazy(pages.myGateways, "MyGatewaysPage"),
 });
+const personalGatewaysRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "gateways/personal",
+  validateSearch: (s: Record<string, unknown>): Record<string, unknown> => s,
+  component: lazy(pages.personalGateways, "PersonalGatewaysPage"),
+});
+const personalGatewayRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "gateways/personal/$gatewayId",
+  validateSearch: tabSearch(gatewayTabs, { passthrough: true }),
+  component: lazy(pages.personalGateways, "PersonalGatewayPage"),
+});
 const myGatewayRoute = createRoute({ getParentRoute: () => appRoute, path: "gateways/$gatewayId", component: lazy(pages.myGateways, "MyGatewayPage") });
 
 /* ---------------- the catalog (everyone signed in) ---------------- */
@@ -268,6 +281,8 @@ const appTree = appRoute.addChildren([
   catalogRoute,
   catalogServerRoute,
   myGatewaysRoute,
+  personalGatewaysRoute,
+  personalGatewayRoute,
   myGatewayRoute,
   teamRoute.addChildren([
     teamIndexRoute,
@@ -294,6 +309,7 @@ const appTree = appRoute.addChildren([
     adminTabs("servers/$serverId", serverTabs, lazy(pages.adminServers, "AdminServerPage")),
     adminList("publishing", lazy(pages.adminServers, "AdminPublishingPage")),
     adminList("networks", lazy(pages.adminNetworks, "AdminNetworksPage")),
+    adminList("personal-gateways", lazy(pages.adminGateways, "AdminPersonalGatewaysPage")),
     adminList("gateways", lazy(pages.adminGateways, "AdminGatewaysPage")),
     adminTabs("gateways/$gatewayId", gatewayTabs, lazy(pages.adminGateways, "AdminGatewayPage")),
     adminList("trusted-clients", lazy(pages.adminOAuth, "AdminTrustedClientsPage")),

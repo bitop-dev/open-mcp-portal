@@ -247,18 +247,21 @@ SELECT (EXISTS (
  JOIN mcp_servers s ON s.id = c.server_id JOIN teams st ON st.id = s.team_id
  LEFT JOIN teams gt ON gt.id = g.team_id
  WHERE g.id = $1 AND c.id = $2 AND s.id = $3
+   AND public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',g.owner_kind,
+       CASE WHEN $4::text='user' THEN $5::uuid END,
+       CASE WHEN $4::text='service_account' THEN $6::uuid END,false)
    AND g.enabled AND s.enabled AND st.status = 'active' AND COALESCE(gt.status,'active') = 'active'
    AND NOT (s.lifecycle = 'sunset' OR (s.sunset_at IS NOT NULL AND s.sunset_at <= clock_timestamp()))
    AND (CASE s.sensitivity WHEN 'public' THEN 0 WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END)
        <= (CASE g.max_sensitivity WHEN 'public' THEN 0 WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END)
-   AND c.gone_at IS NULL AND c.kind = 'tool' AND c.fingerprint = $4
+   AND c.gone_at IS NULL AND c.kind = 'tool' AND c.fingerprint = $7
    AND ((g.owner_kind = 'team' AND g.team_id = s.team_id)
         OR (s.publish_state = 'published' AND c.approved_fingerprint = c.fingerprint))
 ) AND (
- ($5::text = 'user' AND EXISTS (SELECT 1 FROM users ru WHERE ru.id = $6 AND ru.status = 'active'))
- OR ($5::text = 'service_account' AND EXISTS (
+ ($4::text = 'user' AND EXISTS (SELECT 1 FROM users ru WHERE ru.id = $5 AND ru.status = 'active'))
+ OR ($4::text = 'service_account' AND EXISTS (
    SELECT 1 FROM service_accounts sa JOIN teams t ON t.id = sa.team_id
-   WHERE sa.id = $6 AND sa.enabled AND t.status = 'active' AND sa.team_id = $7::uuid))
+   WHERE sa.id = $5 AND sa.enabled AND t.status = 'active' AND sa.team_id = $6::uuid))
 ))::boolean AS live
 `
 
@@ -266,10 +269,10 @@ type ApprovalRequesterLiveParams struct {
 	GatewayID       uuid.UUID
 	CapabilityID    uuid.UUID
 	ServerID        uuid.UUID
-	Fingerprint     string
 	RequesterKind   string
 	RequesterID     uuid.UUID
 	RequesterTeamID uuid.NullUUID
+	Fingerprint     string
 }
 
 func (q *Queries) ApprovalRequesterLive(ctx context.Context, arg ApprovalRequesterLiveParams) (bool, error) {
@@ -277,10 +280,10 @@ func (q *Queries) ApprovalRequesterLive(ctx context.Context, arg ApprovalRequest
 		arg.GatewayID,
 		arg.CapabilityID,
 		arg.ServerID,
-		arg.Fingerprint,
 		arg.RequesterKind,
 		arg.RequesterID,
 		arg.RequesterTeamID,
+		arg.Fingerprint,
 	)
 	var live bool
 	err := row.Scan(&live)
@@ -483,7 +486,7 @@ func (q *Queries) ApprovalStaleRequesterRequests(ctx context.Context, arg Approv
 const approvalTarget = `-- name: ApprovalTarget :one
 SELECT s.id, s.team_id, 'server'::text AS target_kind FROM mcp_servers s WHERE s.id = $1 AND $2::text = 'server'
 UNION ALL
-SELECT g.id, COALESCE(g.team_id,'00000000-0000-0000-0000-000000000000'::uuid) AS team_id, 'gateway'::text AS target_kind FROM gateways g WHERE g.id = $1 AND $2::text = 'gateway'
+SELECT g.id, COALESCE(g.team_id,'00000000-0000-0000-0000-000000000000'::uuid) AS team_id, 'gateway'::text AS target_kind FROM gateways g WHERE g.id = $1 AND g.owner_kind <> 'personal' AND $2::text = 'gateway'
 `
 
 type ApprovalTargetParams struct {

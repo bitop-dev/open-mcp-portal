@@ -144,47 +144,55 @@ func (s *Service) listGroups(ctx context.Context, r *http.Request, p Principal, 
 	withMembers := !excludesMembers(r)
 	var rows []dbgen.ScimGroup
 	var total int64
-	if attr == "id" {
-		if id, err := uuid.Parse(value); err == nil {
-			g, err := s.q.GetSCIMGroup(ctx, dbgen.GetSCIMGroupParams{ID: id, DirectoryID: p.DirectoryID})
-			if err == nil {
-				total = 1
-				if lp.start == 1 && lp.count > 0 {
-					rows = []dbgen.ScimGroup{g}
+	var members []dbgen.ListSCIMGroupMembersRow
+	err = store.ReadSnapshot(ctx, s.pool, func(q *dbgen.Queries) error {
+		var err error
+		if attr == "id" {
+			if id, err := uuid.Parse(value); err == nil {
+				g, err := q.GetSCIMGroup(ctx, dbgen.GetSCIMGroupParams{ID: id, DirectoryID: p.DirectoryID})
+				if err == nil {
+					total = 1
+					if lp.start == 1 && lp.count > 0 {
+						rows = []dbgen.ScimGroup{g}
+					}
+				} else if !errors.Is(err, pgx.ErrNoRows) {
+					return err
 				}
-			} else if !errors.Is(err, pgx.ErrNoRows) {
-				return nil, err
+			}
+		} else {
+			var name, ext *string
+			switch attr {
+			case "displayName":
+				name = &value
+			case "externalId":
+				ext = &value
+			}
+			if total, err = q.CountSCIMGroups(ctx, dbgen.CountSCIMGroupsParams{DirectoryID: p.DirectoryID, DisplayName: name, ExternalID: ext}); err != nil {
+				return err
+			}
+			if rows, err = q.ListSCIMGroups(ctx, dbgen.ListSCIMGroupsParams{DirectoryID: p.DirectoryID, DisplayName: name, ExternalID: ext,
+				Skip: int32(lp.start - 1), PageSize: int32(lp.count)}); err != nil {
+				return err
 			}
 		}
-	} else {
-		var name, ext *string
-		switch attr {
-		case "displayName":
-			name = &value
-		case "externalId":
-			ext = &value
+		if withMembers && len(rows) > 0 {
+			ids := make([]uuid.UUID, len(rows))
+			for i, g := range rows {
+				ids[i] = g.ID
+			}
+			if members, err = q.ListSCIMGroupMembers(ctx, ids); err != nil {
+				return err
+			}
 		}
-		if total, err = s.q.CountSCIMGroups(ctx, dbgen.CountSCIMGroupsParams{DirectoryID: p.DirectoryID, DisplayName: name, ExternalID: ext}); err != nil {
-			return nil, err
-		}
-		if rows, err = s.q.ListSCIMGroups(ctx, dbgen.ListSCIMGroupsParams{DirectoryID: p.DirectoryID, DisplayName: name, ExternalID: ext,
-			Skip: int32(lp.start - 1), PageSize: int32(lp.count)}); err != nil {
-			return nil, err
-		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	var members []dbgen.ListSCIMGroupMembersRow
-	if withMembers && len(rows) > 0 {
-		ids := make([]uuid.UUID, len(rows))
-		for i, g := range rows {
-			ids[i] = g.ID
-		}
-		if members, err = s.q.ListSCIMGroupMembers(ctx, ids); err != nil {
-			return nil, err
-		}
-	}
+	index := byOwner(members, func(m dbgen.ListSCIMGroupMembersRow) uuid.UUID { return m.GroupID })
 	res := make([]any, len(rows))
 	for i, g := range rows {
-		res[i] = groupView(g, members, withMembers, base)
+		res[i] = groupView(g, index[g.ID], withMembers, base)
 	}
 	return listResponse{Schemas: []string{schemaList}, TotalResults: total, StartIndex: lp.start, ItemsPerPage: len(res), Resources: res}, nil
 }

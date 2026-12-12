@@ -7,7 +7,7 @@
 export const adminTeamTabs = ["overview", "members", "limits", "settings"] as const;
 
 /** An MCP server's record (the team's and the admin's): Overview · Capabilities · Health · Settings. */
-export const serverTabs = ["overview", "capabilities", "health", "settings"] as const;
+export const serverTabs = ["overview", "capabilities", "health", "catalog-access", "settings"] as const;
 
 /**
  * A gateway's record (the team's and the admin's): Overview · Capabilities · Access · Activity · Settings. Access

@@ -2,8 +2,10 @@ package registry
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/ncecere/open-mcp-portal/internal/authz"
 	"github.com/ncecere/open-mcp-portal/internal/store/dbgen"
@@ -32,8 +34,9 @@ func (s *Service) ListCatalog(ctx context.Context, _ authz.Actor, p ListParams) 
 
 // CatalogServer is a published server with its approved capabilities.
 type CatalogServer struct {
-	View         ServerView
-	Capabilities []CatalogCapability
+	PersonalEligible bool
+	View             ServerView
+	Capabilities     []CatalogCapability
 }
 
 // CatalogCapability is an approved capability with its effective
@@ -45,13 +48,20 @@ type CatalogCapability struct {
 
 // GetCatalog returns a published, enabled server of an active team; any
 // other is not found.
-func (s *Service) GetCatalog(ctx context.Context, _ authz.Actor, id uuid.UUID) (CatalogServer, error) {
+func (s *Service) GetCatalog(ctx context.Context, a authz.Actor, id uuid.UUID) (CatalogServer, error) {
 	v, err := s.view(ctx, s.q, id)
 	if err != nil {
 		return CatalogServer{}, err
 	}
 	if v.Server.PublishState != StatePublished || !v.Server.Enabled || v.TeamStatus != teams.StatusActive {
 		return CatalogServer{}, errNoServer
+	}
+	eligible, err := s.q.CatalogPersonalEligibility(ctx, dbgen.CatalogPersonalEligibilityParams{Viewer: a.UserID, ServerID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CatalogServer{}, errNoServer
+	}
+	if err != nil {
+		return CatalogServer{}, err
 	}
 	caps, err := s.q.ListApprovedMCPCapabilities(ctx, id)
 	if err != nil {
@@ -61,7 +71,7 @@ func (s *Service) GetCatalog(ctx context.Context, _ authz.Actor, id uuid.UUID) (
 	if err != nil {
 		return CatalogServer{}, err
 	}
-	out := CatalogServer{View: v, Capabilities: make([]CatalogCapability, len(caps))}
+	out := CatalogServer{PersonalEligible: eligible, View: v, Capabilities: make([]CatalogCapability, len(caps))}
 	for i, c := range caps {
 		out.Capabilities[i] = CatalogCapability{Capability: c, Requires: EffectiveFor(v.Server, c, ps)}
 	}

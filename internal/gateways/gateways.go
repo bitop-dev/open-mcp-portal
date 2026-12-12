@@ -43,6 +43,7 @@ import (
 const (
 	OwnerTeam     = "team"
 	OwnerPlatform = "platform"
+	OwnerPersonal = "personal"
 )
 
 var (
@@ -221,6 +222,7 @@ func teamGateway(ctx context.Context, q *dbgen.Queries, teamID, id uuid.UUID, lo
 
 // CreateInput creates a gateway.
 type CreateInput struct {
+	personalNamespace       string
 	Slug, Name, Description string
 	Enabled                 bool
 	// CapturePayloads records calls' contents; RateLimit is the gateway's
@@ -319,11 +321,17 @@ func (s *Service) create(ctx context.Context, q *dbgen.Queries, a authz.Actor, k
 	if in.MaxSensitivity != nil {
 		ceiling = *in.MaxSensitivity
 	}
+	var owner uuid.NullUUID
+	if kind == OwnerPersonal {
+		owner = by(a)
+		in.Slug = in.personalNamespace + "/" + strings.ReplaceAll(a.UserID.String(), "-", "") + "/" + in.Slug
+	}
 	g, err := q.InsertGateway(ctx, dbgen.InsertGatewayParams{
-		ID: uuid.New(), Slug: in.Slug, Name: in.Name, Description: in.Description, OwnerKind: kind, TeamID: teamID,
+		OwnerUserID: owner,
+		ID:          uuid.New(), Slug: in.Slug, Name: in.Name, Description: in.Description, OwnerKind: kind, TeamID: teamID,
 		Enabled: in.Enabled, CapturePayloads: in.CapturePayloads, RateLimitPerMinute: in.RateLimit, CreatedBy: by(a), MaxSensitivity: ceiling,
 	})
-	if apperr.IsUniqueViolation(err, "gateways_slug_key") {
+	if apperr.IsUniqueViolation(err, "gateways_slug_key") || apperr.IsUniqueViolation(err, "personal_local_slug") {
 		return uuid.Nil, errSlugTaken
 	} else if err != nil {
 		return uuid.Nil, err
@@ -505,7 +513,11 @@ func (s *Service) AdminGet(ctx context.Context, a authz.Actor, id uuid.UUID) (Vi
 	if !a.CanReadPlatform() {
 		return View{}, errPlatformRead
 	}
-	return view(ctx, s.q, id)
+	v, err := view(ctx, s.q, id)
+	if err == nil && v.Gateway.OwnerKind == OwnerPersonal {
+		return View{}, errNoGateway
+	}
+	return v, err
 }
 
 // AdminCreate creates a platform gateway (platform admins).
@@ -532,7 +544,7 @@ func (s *Service) AdminUpdate(ctx context.Context, a authz.Actor, id uuid.UUID, 
 		return View{}, errAdminOnly
 	}
 	err := store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		cur, err := getGateway(ctx, q, id, true)
+		cur, err := managedGateway(ctx, q, id, true)
 		if err != nil {
 			return err
 		}
@@ -557,7 +569,7 @@ func (s *Service) AdminDelete(ctx context.Context, a authz.Actor, id uuid.UUID) 
 		return errAdminOnly
 	}
 	return store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		cur, err := getGateway(ctx, q, id, true)
+		cur, err := managedGateway(ctx, q, id, true)
 		if err != nil {
 			return err
 		}

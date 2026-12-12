@@ -220,15 +220,10 @@ func (s *Service) receivable(ctx context.Context, userID uuid.UUID, platformRole
 			if platformRole != authz.PlatformAdmin {
 				continue
 			}
-		case ServerReviewDue, ServerSunsetSoon:
+		case ServerReviewDue:
 			// A team's owners and admins, a named owner who is an editor, and
 			// platform admins (owners of platform gateways).
 			if !held(editorsUp...) && platformRole != authz.PlatformAdmin {
-				continue
-			}
-		case ServerDeprecated:
-			// Told to a gateway's owners: its team's owners and admins, or platform admins.
-			if !held(adminsUp...) && platformRole != authz.PlatformAdmin {
 				continue
 			}
 		}

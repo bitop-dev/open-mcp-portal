@@ -6,6 +6,14 @@ Notable changes to Open MCP Portal, one entry per release. Design notes for each
 The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, minor releases may include
 breaking changes; the entry says how to adapt.
 
+## [0.17.0] - 2026-12-12
+
+- Updated the toolchain and container builder to Go 1.26.12 and golang.org/x/net to v0.64.0 for security fixes.
+- Added owner-only personal MCP gateways, namespaced URLs, quotas, OAuth and personal API key access, and administrator oversight.
+- Separated catalog visibility from live user, team, SSO group and gateway permissions.
+- **Upgrade action required.** Published confidential and restricted servers need explicit approval for personal and team use. Block personal gateway creation until older replicas drain. See [release notes](docs/releases/v0.17.0.md).
+- Improved SCIM, approval and gateway listing performance, deep-linked filters and navigation. Added migration and client dependency checks.
+
 ## [0.16.0] - 2026-12-03
 
 - **Bug & security fixes (#116, #119, #120, #132–#135).**

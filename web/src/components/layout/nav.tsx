@@ -140,6 +140,7 @@ export type AdminPath =
   | "/admin/servers"
   | "/admin/publishing"
   | "/admin/networks"
+  | "/admin/personal-gateways"
   | "/admin/gateways"
   | "/admin/approval-rules"
   | "/admin/trusted-clients"
@@ -202,7 +203,7 @@ export const adminSections: { label?: string; defaultOpen?: boolean; items: Admi
       { to: "/admin/usage", label: terms.usage, icon: icon(BarChart3) },
     ],
   },
-  { label: "Settings", defaultOpen: true, items: [{ to: "/admin/scanning", label: "Definition scanning", icon: icon(ShieldCheck) }] },
+  { label: "Settings", defaultOpen: true, items: [{ to: "/admin/personal-gateways", label: "Personal gateways", icon: icon(Network) }, { to: "/admin/scanning", label: "Definition scanning", icon: icon(ShieldCheck) }] },
   {
     label: "Operations",
     defaultOpen: true,
@@ -235,6 +236,7 @@ export const adminKeywords: Partial<Record<AdminPath, string[]>> = {
   "/admin/servers": ["mcp", "servers", "review", "approve", "reject", "pending", "catalog", "capabilities", "changes"],
   "/admin/publishing": ["policy", "approval required", "self publish", "default", "catalog"],
   "/admin/networks": ["internal", "network", "cidr", "allowlist", "private address", "host", "http", "ssrf", "egress"],
+  "/admin/personal-gateways": ["quota", "suspend", "personal", "catalog access"],
   "/admin/gateways": ["gateway", "platform gateway", "grant", "grants", "access", "sso group", "team gateway", "disable"],
   "/admin/trusted-clients": ["oauth", "trusted", "client", "clients", "consent", "skip consent", "allowlist", "claude", "vs code", "metadata document", "cimd"],
   "/admin/auth-providers": ["oauth", "provider", "providers", "github", "google", "microsoft", "atlassian", "slack", "gitlab", "delegated", "token", "client secret", "redirect uri", "connections", "scopes"],

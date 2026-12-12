@@ -8,7 +8,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { BadgeCheck, Bell, Bot, Boxes, FileClock, Gauge, Inbox, KeyRound, KeySquare, Link2, Network, Plug, Plus, ServerCog, Settings, Terminal, User, UserPlus, Users } from "lucide-react";
 import { useMemo } from "react";
-import { requestIntent } from "../../lib/intents";
 import { type TeamSettingsTab } from "../../lib/tabs";
 import { terms } from "../../lib/terms";
 import { type Me } from "../../session";
@@ -87,14 +86,29 @@ function pageGroup(navigate: Navigate, me: Me, slug: string | undefined, mine: M
       onSelect: () => void navigate({ to: "/settings/notifications" }),
     },
     {
+      id: "personal-gateways",
+      label: "Personal gateways",
+      icon: icon(Network),
+      hint: "Page",
+      keywords: ["private", "agents", "mcp"],
+      onSelect: () => void navigate({ to: "/gateways/personal" }),
+    },
+    {
+      id: "create-personal-gateway",
+      label: "Create personal gateway",
+      icon: <Plus aria-hidden />,
+      hint: "Action",
+      keywords: ["new", "private", "catalog", "agents"],
+      onSelect: () => void navigate({ to: "/gateways/personal", search: { form: "new" } }),
+    },
+    {
       id: "create-api-key",
       label: "Create API key",
       icon: <Plus aria-hidden />,
       hint: "Action",
       keywords: ["new key", "token", "secret", "connect", "claude", "cursor", "vs code"],
       onSelect: () => {
-        void navigate({ to: "/settings/api-keys" });
-        requestIntent("create-api-key");
+        void navigate({ to: "/settings/api-keys", state: { intent: "create-api-key" } });
       },
     },
     ...themeCommands(mode),
@@ -215,8 +229,7 @@ function teamActionGroup(navigate: Navigate, slug: string, mine: Membership): Co
       icon: <UserPlus aria-hidden />,
       keywords: ["invite", "people", "team", "role"],
       onSelect: () => {
-        void navigate({ to: "/teams/$team/settings", params: { team: slug } });
-        requestIntent("add-member");
+        void navigate({ to: "/teams/$team/settings", params: { team: slug }, state: { intent: "add-member" } });
       },
     });
   }
@@ -280,8 +293,7 @@ function adminGroup(navigate: Navigate, platformAdmin: boolean): CommandGroup {
       hint: "Admin",
       keywords: ["new team", "create", "owner"],
       onSelect: () => {
-        void navigate({ to: "/admin/teams" });
-        requestIntent("create-team");
+        void navigate({ to: "/admin/teams", state: { intent: "create-team" } });
       },
     });
   }

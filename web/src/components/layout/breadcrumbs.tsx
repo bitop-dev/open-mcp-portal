@@ -9,6 +9,7 @@ import {
   adminUserQuery,
   catalogServerQuery,
   myGatewayQuery,
+  personalGatewayQuery,
   serviceAccountQuery,
   teamGatewayQuery,
   teamQuery,
@@ -75,9 +76,10 @@ function useTrail({ routeId, params }: Location, canAdmin: boolean): BreadcrumbI
   const adminServer = useQuery({ ...adminServerQuery(serverId ?? ""), enabled: canAdmin && !!serverId && routeId === "/app/admin/servers/$serverId" });
   const catalogServer = useQuery({ ...catalogServerQuery(serverId ?? ""), enabled: !!serverId && routeId === "/app/catalog/$serverId" });
   // A gateway's name, likewise.
-  const gatewayId = routeId.endsWith("/gateways/$gatewayId") ? params.gatewayId : undefined;
+  const gatewayId = routeId.endsWith("/gateways/$gatewayId") || routeId === "/app/gateways/personal/$gatewayId" ? params.gatewayId : undefined;
   const teamGateway = useQuery({ ...teamGatewayQuery(slug ?? "", gatewayId ?? ""), enabled: !!slug && !!gatewayId });
   const adminGateway = useQuery({ ...adminGatewayQuery(gatewayId ?? ""), enabled: canAdmin && !!gatewayId && routeId === "/app/admin/gateways/$gatewayId" });
+  const personal = useQuery({ ...personalGatewayQuery(gatewayId ?? ""), enabled: !!gatewayId && routeId === "/app/gateways/personal/$gatewayId" });
   const myGateway = useQuery({ ...myGatewayQuery(gatewayId ?? ""), enabled: !!gatewayId && routeId === "/app/gateways/$gatewayId" });
   // A service account's name, likewise.
   const serviceAccountId = routeId === "/app/teams/$team/service-accounts/$serviceAccountId" ? params.serviceAccountId : undefined;
@@ -99,6 +101,13 @@ function useTrail({ routeId, params }: Location, canAdmin: boolean): BreadcrumbI
   if (routeId === "/app/approvals/$approvalId") return [{ label: "Approvals", render: <Link to="/approvals" /> }, { label: `Approval ${params.approvalId ?? ""}` }];
   if (routeId === "/app/access-requests") return [{ label: "Access requests", icon: icon(KeyRound) }];
   if (routeId === "/app/access-requests/$requestId") return [{ label: "Access requests", render: <Link to="/access-requests" /> }, { label: `Request ${params.requestId ?? ""}` }];
+  if (routeId === "/app/gateways/personal" || routeId === "/app/gateways/personal/$gatewayId") {
+    return [
+      { label: terms.myGateways, icon: icon(Network), render: <Link to="/gateways" /> },
+      { label: "Personal gateways", render: gatewayId ? <Link to="/gateways/personal" /> : undefined },
+      ...(gatewayId && !isNotFound(personal.error) ? [{ label: personal.data?.name ?? <VisuallyHidden>Gateway</VisuallyHidden> }] : []),
+    ];
+  }
   if (routeId === "/app/gateways") return [{ label: terms.myGateways, icon: icon(Network) }];
   if (routeId === "/app/gateways/$gatewayId") {
     return [

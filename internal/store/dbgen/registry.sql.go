@@ -1046,7 +1046,8 @@ WHERE ($1::uuid IS NULL OR s.team_id = $1::uuid)
        OR EXISTS (SELECT 1 FROM auth_providers b WHERE b.server_id = s.id AND b.link_provider_id = $3::uuid))
   AND ($4::text IS NULL OR s.auth_mode = $4::text
        OR ($4::text = 'static_header' AND s.auth_mode = 'none' AND s.auth_header_name IS NOT NULL))
-  AND (NOT $5::bool OR (s.publish_state = 'published' AND s.enabled AND t.status = 'active'))
+  AND (NOT $5::bool OR (NOT EXISTS (SELECT 1 FROM catalog_policies cp WHERE cp.server_id=s.id AND NOT cp.inherited AND NOT cp.visible)
+        AND s.publish_state = 'published' AND s.enabled AND t.status = 'active'))
   AND (NOT $6::bool OR (s.publish_state = 'published' AND EXISTS (
         SELECT 1 FROM mcp_capabilities c
         WHERE c.server_id = s.id AND c.gone_at IS NULL AND c.approved_fingerprint IS DISTINCT FROM c.fingerprint)))

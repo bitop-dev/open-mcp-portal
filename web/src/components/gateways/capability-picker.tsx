@@ -64,7 +64,7 @@ function useServerChoices(scope: GatewayScope, seen: Iterable<GatewayOption>): S
   });
   const byId = new Map<string, ServerChoice>();
   for (const s of [...(own.data ?? []), ...(catalog.data ?? [])]) byId.set(s.id, { id: s.id, name: s.name });
-  for (const o of seen) byId.set(o.serverId, { id: o.serverId, name: o.serverName });
+  for (const o of seen) if (!byId.has(o.serverId)) byId.set(o.serverId, { id: o.serverId, name: o.serverName });
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -87,7 +87,9 @@ export function CapabilityPicker({ gateway, scope, current, onDone }: Props) {
   for (const c of current.items) if (!known.has(c.capabilityId)) known.set(c.capabilityId, optionOf(c, gateway));
   const loaded = options.data?.pages.flatMap((p) => p.items) ?? [];
   for (const o of loaded) known.set(o.capabilityId, o);
-  const servers = useServerChoices(scope, known.values());
+  const redacted = new Set(current.items.filter((c) => !c.available && !c.fingerprint).map((c) => c.capabilityId));
+  const servers = useServerChoices(scope, [...known.values()].filter((o) => !redacted.has(o.capabilityId)));
+  const policies = current.items.filter((c) => c.kind === "tool" && c.capabilityId in sel && !redacted.has(c.capabilityId));
 
   const save = useMutation({
     mutationFn: async (revision: number) =>
@@ -140,9 +142,9 @@ export function CapabilityPicker({ gateway, scope, current, onDone }: Props) {
   return (
     <>
       <Alert tone="warning" title="Untrusted text">
-        {untrustedText} Read what a capability does before you offer it to people.
+        {untrustedText} Read what a capability does before adding it to your gateway.
       </Alert>
-      {theirs && <ConflictAlert theirs={theirs} mine={sel} />}
+      {theirs && <ConflictAlert theirs={theirs} mine={sel} personal={scope.kind === "personal"} />}
       {showProblem && (
         <Alert
           tone="danger"
@@ -164,7 +166,9 @@ export function CapabilityPicker({ gateway, scope, current, onDone }: Props) {
         description={
           roles
             ? "Your team's own servers and approved capabilities of published catalog servers. Every team member can use a capability unless you set a minimum role."
-            : "Approved tools, prompts and resources of published catalog servers. Who may use the gateway is set on its Access tab."
+            : scope.kind === "personal"
+              ? "Select approved catalog capabilities for your own agents and clients."
+              : "Approved tools, prompts and resources of published catalog servers. Who may use the gateway is set on its Access tab."
         }
         actions={
           <Button size="sm" variant="ghost" disabled={save.isPending} onClick={onDone}>
@@ -201,11 +205,9 @@ export function CapabilityPicker({ gateway, scope, current, onDone }: Props) {
               {count.toLocaleString()} of at most {maxCapabilities} selected
             </span>
           </div>
-          {current.items.some((c) => c.kind === "tool" && c.capabilityId in sel) && <section className={g.tight} aria-label="Selected tool policies">
+          {policies.length > 0 && <section className={g.tight} aria-label="Selected tool policies">
             <p className={g.note}>Save selection changes before editing a tool policy.</p>
-            {current.items
-              .filter((c) => c.kind === "tool" && c.capabilityId in sel)
-              .map((c) => (
+            {policies.map((c) => (
                 <Button key={c.capabilityId} size="sm" variant="secondary" disabled={dirty || save.isPending || !!theirs} onClick={() => setCurating(c)}>
                   Curate {c.exposedName}
                 </Button>
@@ -254,7 +256,7 @@ export function CapabilityPicker({ gateway, scope, current, onDone }: Props) {
             (shown.length === 0 ? (
               <p className={g.note}>No capabilities match.</p>
             ) : (
-              <OptionGroups options={shown} selection={sel} roles={roles} problems={problems} onToggle={toggle} onRole={(id, role) => set({ ...sel, [id]: role })} />
+              <OptionGroups personal={scope.kind === "personal"} options={shown} selection={sel} roles={roles} problems={problems} onToggle={toggle} onRole={(id, role) => set({ ...sel, [id]: role })} />
             ))}
           {!onlySelected && options.hasNextPage && (
             <div className={g.loadMore}>
@@ -308,11 +310,11 @@ export function CapabilityPicker({ gateway, scope, current, onDone }: Props) {
 }
 
 /** The selection changed elsewhere: the person's is still here; how theirs differs. */
-function ConflictAlert({ theirs, mine }: { theirs: SelectionVersion; mine: PickerSelection }) {
+function ConflictAlert({ theirs, mine, personal }: { personal: boolean; theirs: SelectionVersion; mine: PickerSelection }) {
   const added = Object.keys(theirs.sel).filter((id) => !(id in mine)).length;
   const removed = Object.keys(mine).filter((id) => !(id in theirs.sel)).length;
   return (
-    <Alert tone="warning" title="Someone else changed this gateway while you were editing">
+    <Alert tone="warning" title={personal ? "This gateway changed while you were editing" : "Someone else changed this gateway while you were editing"}>
       <p>
         Your selection is still here. <strong>{conflictLabels.overwrite}</strong> saves yours over theirs; <strong>{conflictLabels.discard}</strong> shows theirs (
         {capabilityCount(Object.keys(theirs.sel).length)}).

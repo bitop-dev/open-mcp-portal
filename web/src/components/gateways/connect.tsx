@@ -40,6 +40,7 @@ const instructions: Record<SnippetAuth, Record<SnippetClient, string>> = {
 };
 
 type Props = {
+  personal?: boolean;
   /** The gateway's slug: the default name in the client. */
   slug: string;
   url: string;
@@ -53,11 +54,12 @@ type Props = {
   hideUrl?: boolean;
 };
 
-export function ConnectSection({ slug, url, secret, preferKey = false, bare = false, hideUrl = false }: Props) {
-  const [typed, setTyped] = useState(slug);
+export function ConnectSection({ slug, url, secret, personal = false, preferKey = false, bare = false, hideUrl = false }: Props) {
+  const localName = slug.split("/").at(-1) ?? slug;
+  const [typed, setTyped] = useState(localName);
   const [client, setClient] = useState<SnippetClient>("claude");
   const [useKey, setUseKey] = useState(preferKey);
-  const name = clientName(typed, slug);
+  const name = clientName(typed, localName);
   const chosen: SnippetAuth = useKey ? "key" : "oauth";
   const auth = authFor(client, chosen);
   const body = (
@@ -68,7 +70,9 @@ export function ConnectSection({ slug, url, secret, preferKey = false, bare = fa
       </Field>
       <Switch
         label="Use an API key instead"
-        description="For headless use: clients that can't open a browser, CI and scripts. For automation, use a team service account's key rather than your own."
+        description={personal
+          ? "For scripts and agents, create a personal API key limited to this gateway."
+          : "For headless use: clients that can't open a browser, CI and scripts. For automation, use a team service account's key rather than your own."}
         checked={useKey}
         onCheckedChange={setUseKey}
       />
@@ -87,7 +91,7 @@ export function ConnectSection({ slug, url, secret, preferKey = false, bare = fa
           </TabsPanel>
         ))}
       </Tabs>
-      <ConnectNote auth={auth} secret={Boolean(secret)} />
+      <ConnectNote personal={personal} auth={auth} secret={Boolean(secret)} />
     </div>
   );
   if (bare) return body;
@@ -99,7 +103,7 @@ export function ConnectSection({ slug, url, secret, preferKey = false, bare = fa
 }
 
 /** Under the snippets: how sign-in works, where the key comes from, or that the snippets hold a real key. */
-function ConnectNote({ auth, secret }: { auth: SnippetAuth; secret: boolean }) {
+function ConnectNote({ auth, secret, personal }: { personal: boolean; auth: SnippetAuth; secret: boolean }) {
   if (auth === "oauth") {
     return (
       <p className={g.note}>
@@ -112,8 +116,8 @@ function ConnectNote({ auth, secret }: { auth: SnippetAuth; secret: boolean }) {
   return (
     <p className={g.note}>
       Replace <code className={g.code}>{keyPlaceholder}</code> with one of your keys from{" "}
-      <TextLink render={<Link to="/settings/api-keys" />}>Account › {terms.apiKeys}</TextLink>. For CI, scripts and agents, use a key of a team&apos;s service
-      account (Team › {terms.serviceAccounts}) so the automation doesn&apos;t depend on you.
+      <TextLink render={<Link to="/settings/api-keys" />}>Account › {terms.apiKeys}</TextLink>.
+      {!personal && <> For CI, scripts and agents, use a key of a team&apos;s service account (Team › {terms.serviceAccounts}) so the automation doesn&apos;t depend on you.</>}
     </p>
   );
 }

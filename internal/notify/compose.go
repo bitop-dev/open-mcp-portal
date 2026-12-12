@@ -29,6 +29,7 @@ const (
 	LinkApproval             = "approval"
 	LinkAccessRequest        = "access_request"
 	LinkGateways             = "gateways"
+	LinkPersonalGateways     = "personal_gateways"
 	LinkAuditStream          = "audit_stream"
 )
 
@@ -367,6 +368,8 @@ func (l *Link) path() string {
 		return team + "/servers?publishState=pending"
 	case LinkAuditStream:
 		return "/admin/audit-stream"
+	case LinkPersonalGateways:
+		return "/gateways/personal"
 	case LinkGateways:
 		if l.TeamSlug != "" {
 			return team + "/gateways"

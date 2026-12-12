@@ -151,7 +151,7 @@ JOIN mcp_servers s ON s.id = c.server_id
 JOIN teams st ON st.id = s.team_id AND st.status = 'active'
 JOIN gateways g ON g.id = gc.gateway_id AND g.enabled
 LEFT JOIN teams gt ON gt.id = g.team_id
-WHERE s.lifecycle = 'deprecated' AND (g.owner_kind = 'platform' OR gt.status = 'active')
+WHERE s.lifecycle = 'deprecated' AND (g.owner_kind IN ('platform', 'personal') OR gt.status = 'active')
   AND (s.sunset_at IS NULL OR s.sunset_at > $1::timestamptz)
   AND (s.publish_state = 'published' OR s.team_id = g.team_id)
   AND NOT EXISTS (SELECT 1 FROM server_governance_notices n
@@ -409,7 +409,7 @@ func (q *Queries) GovernanceReplacement(ctx context.Context, id uuid.UUID) (Gove
 }
 
 const governanceReplacementViews = `-- name: GovernanceReplacementViews :many
-SELECT s.id AS server_id, r.id AS replacement_id, r.slug, r.name, r.team_id, r.publish_state, rt.slug AS team_slug, rt.name AS team_name
+SELECT s.id AS server_id, r.id AS replacement_id, r.slug, r.name, r.team_id, r.publish_state, NOT EXISTS(SELECT FROM catalog_policies p WHERE p.server_id=r.id AND NOT p.inherited AND NOT p.visible) AS catalog_visible, rt.slug AS team_slug, rt.name AS team_name
 FROM mcp_servers s
 JOIN mcp_servers r ON r.id = s.replacement_server_id
 JOIN teams rt ON rt.id = r.team_id
@@ -417,14 +417,15 @@ WHERE s.id = ANY($1::uuid[])
 `
 
 type GovernanceReplacementViewsRow struct {
-	ServerID      uuid.UUID
-	ReplacementID uuid.UUID
-	Slug          string
-	Name          string
-	TeamID        uuid.UUID
-	PublishState  string
-	TeamSlug      string
-	TeamName      string
+	ServerID       uuid.UUID
+	ReplacementID  uuid.UUID
+	Slug           string
+	Name           string
+	TeamID         uuid.UUID
+	PublishState   string
+	CatalogVisible bool
+	TeamSlug       string
+	TeamName       string
 }
 
 func (q *Queries) GovernanceReplacementViews(ctx context.Context, serverIds []uuid.UUID) ([]GovernanceReplacementViewsRow, error) {
@@ -443,6 +444,7 @@ func (q *Queries) GovernanceReplacementViews(ctx context.Context, serverIds []uu
 			&i.Name,
 			&i.TeamID,
 			&i.PublishState,
+			&i.CatalogVisible,
 			&i.TeamSlug,
 			&i.TeamName,
 		); err != nil {
@@ -678,7 +680,7 @@ SELECT DISTINCT g.id AS gateway_id, g.slug AS gateway_slug, g.name AS gateway_na
 FROM gateway_capabilities gc
 JOIN mcp_capabilities c ON c.id = gc.capability_id AND c.gone_at IS NULL
 JOIN gateways g ON g.id = gc.gateway_id AND g.enabled
-WHERE c.server_id = $1
+WHERE c.server_id = $1 AND g.owner_kind <> 'personal'
 ORDER BY g.id
 `
 
@@ -730,7 +732,7 @@ JOIN gateways g ON g.id = gc.gateway_id AND g.enabled
 LEFT JOIN teams gt ON gt.id = g.team_id
 WHERE s.lifecycle = 'deprecated' AND s.sunset_at IS NOT NULL
   AND s.sunset_at > $1::timestamptz AND s.sunset_at <= $2::timestamptz
-  AND (g.owner_kind = 'platform' OR gt.status = 'active')
+  AND (g.owner_kind IN ('platform', 'personal') OR gt.status = 'active')
   AND (s.publish_state = 'published' OR s.team_id = g.team_id)
   AND NOT EXISTS (SELECT 1 FROM server_governance_notices n
                   WHERE n.kind = 'sunset_soon' AND n.server_id = s.id AND n.gateway_id = g.id AND n.stamp = s.sunset_at)

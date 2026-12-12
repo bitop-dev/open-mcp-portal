@@ -50,7 +50,7 @@ func (sv Serving) Unserved() string {
 
 // ServingOffers is Offers for a gateway already read for serving.
 func (s *Service) ServingOffers(ctx context.Context, sv Serving, c Caller) ([]Offer, error) {
-	rows, err := s.q.ListGatewaySelection(ctx, sv.Gateway.ID)
+	rows, err := s.q.ListGatewaySelection(ctx, dbgen.ListGatewaySelectionParams{Viewer: c.viewer, ServiceTeam: c.serviceTeam, GatewayIds: []uuid.UUID{sv.Gateway.ID}})
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func (s *Service) ServingOffers(ctx context.Context, sv Serving, c Caller) ([]Of
 // depends on that row alone, so this is the same offer without reading and
 // projecting the rest of the selection.
 func (s *Service) ServingOffer(ctx context.Context, sv Serving, c Caller, capabilityID uuid.UUID) (Offer, bool, error) {
-	rows, err := s.q.GetGatewaySelectionItem(ctx, dbgen.GetGatewaySelectionItemParams{GatewayID: sv.Gateway.ID, CapabilityID: capabilityID})
+	rows, err := s.q.GetGatewaySelectionItem(ctx, dbgen.GetGatewaySelectionItemParams{Viewer: c.viewer, ServiceTeam: c.serviceTeam, GatewayID: sv.Gateway.ID, CapabilityID: capabilityID})
 	if err != nil || len(rows) == 0 {
 		return Offer{}, false, err
 	}

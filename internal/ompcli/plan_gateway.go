@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -107,14 +108,9 @@ func scopeKey(ts *ToolScope) string {
 		if v == nil || len(*v) == 0 {
 			return "-"
 		}
-		s := append([]string(nil), *v...)
-		sort.Strings(s)
-		out := s[:0]
-		for i, x := range s {
-			if i == 0 || x != s[i-1] {
-				out = append(out, x)
-			}
-		}
+		s := slices.Clone(*v)
+		slices.Sort(s)
+		out := slices.Compact(s)
 		if quote {
 			// Exact tool names may contain commas. Delimiter joining would
 			// confuse one tool named "a,b" with two tools named "a" and "b".
@@ -150,7 +146,7 @@ func capabilityIDs(ctx context.Context, c *api, want map[string]bool) (map[strin
 				out[k] = o.CapabilityId
 			}
 		}
-		if page.NextCursor == nil || *page.NextCursor == "" {
+		if len(out) == len(want) || page.NextCursor == nil || *page.NextCursor == "" {
 			return out, nil
 		}
 		cursor = page.NextCursor

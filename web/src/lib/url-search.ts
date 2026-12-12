@@ -11,6 +11,7 @@
  * Routes whose validateSearch drops unknown keys (tabSearch) lose these
  * parameters; use tabSearch(tabs, { passthrough: true }) on such routes.
  */
+import type { HistoryState } from "@tanstack/history";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 
@@ -43,15 +44,18 @@ function routerValue(text: string): unknown {
 
 /** URLSearchParams as a router search object (repeated keys become arrays). */
 export function fromSearchParams(params: URLSearchParams): SearchObject {
-  const out: SearchObject = {};
-  for (const key of new Set(params.keys())) {
-    const all = params.getAll(key).map(routerValue);
-    out[key] = all.length === 1 ? all[0] : all;
+  // Collect interleaved values in one pass. Keys may also be object property names.
+  const values = new Map<string, unknown>();
+  for (const [key, text] of params) {
+    const value = routerValue(text);
+    const previous = values.get(key);
+    if (Array.isArray(previous)) previous.push(value);
+    else values.set(key, previous === undefined ? value : [previous, value]);
   }
-  return out;
+  return Object.fromEntries(values);
 }
 
-export type SetSearchParams = (update: (params: URLSearchParams) => URLSearchParams, opts?: { replace?: boolean }) => void;
+export type SetSearchParams = (update: (params: URLSearchParams) => URLSearchParams, opts?: { replace?: boolean; state?: HistoryState }) => void;
 
 /** The URL's search parameters and a setter (replaces the history entry by default). */
 export function useSearchParams(): [URLSearchParams, SetSearchParams] {
@@ -66,6 +70,7 @@ export function useSearchParams(): [URLSearchParams, SetSearchParams] {
         to: ".",
         search: ((prev: SearchObject) => fromSearchParams(update(toSearchParams(prev)))) as never,
         replace: opts?.replace ?? true,
+        state: opts?.state,
       }),
     [navigate],
   );

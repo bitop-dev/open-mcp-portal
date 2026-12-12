@@ -61,7 +61,7 @@ function platformLink(e: AuditEntry): ReactElement | null {
     case "user":
       return <Link to="/admin/users/$userId" params={{ userId: id }} />;
     case "gateway":
-      return <Link to="/admin/gateways/$gatewayId" params={{ gatewayId: id }} />;
+      return recorded(e, "ownerKind") === "personal" ? null : <Link to="/admin/gateways/$gatewayId" params={{ gatewayId: id }} />;
     case "service_account":
     case "service_account_key":
       return e.teamSlug ? serviceAccountLink(e.teamSlug, e) : null;

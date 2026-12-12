@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/ncecere/open-mcp-portal/internal/approvals"
@@ -32,14 +33,32 @@ func TestApprovalsHTTPRuleListMaximumPageAndContinuation(t *testing.T) {
     SELECT 'Page rule '||n,$1::uuid,$2,$3::uuid,ARRAY['destructive'],false,$4::uuid FROM generate_series(1,201)n`, team, tc.targetKind, tc.targetID, e.userID("admin@localhost")); err != nil {
 				t.Fatal(err)
 			}
+			if _, err := e.app.Pool.Exec(t.Context(), `INSERT INTO approval_rule_approvers(rule_id,kind,group_name)
+				SELECT id,'group',id::text FROM approval_rules WHERE target_id=$1 AND name LIKE 'Page rule %'`, tc.targetID); err != nil {
+				t.Fatal(err)
+			}
 			path := tc.scope + "/approval-rules"
 			type page struct {
 				Items      []approvals.Rule `json:"items"`
 				NextCursor *string          `json:"nextCursor"`
 			}
 			var first page
-			if code, ec := tc.s.call("GET", path+"?limit=200", nil, &first, nil); code != 200 {
-				t.Fatalf("valid maximum page rejected: %d %s", code, ec)
+			statements := testutil.QueryLogOf(t, e.app.Pool).Record(func() {
+				if code, ec := tc.s.call("GET", path+"?limit=200", nil, &first, nil); code != 200 {
+					t.Fatalf("valid maximum page rejected: %d %s", code, ec)
+				}
+			})
+			batches := 0
+			for _, name := range statements {
+				switch name {
+				case "ListApprovalRuleApprovers":
+					t.Fatal("loaded approvers per rule")
+				case "ListApproversForRules":
+					batches++
+				}
+			}
+			if batches != 1 {
+				t.Fatalf("expected one approver batch, got %v", statements)
 			}
 			if len(first.Items) != 200 || first.NextCursor == nil {
 				t.Fatalf("first page: n=%d cursor=%v", len(first.Items), first.NextCursor)
@@ -59,6 +78,9 @@ func TestApprovalsHTTPRuleListMaximumPageAndContinuation(t *testing.T) {
 				for _, r := range current.Items {
 					if seen[r.ID.String()] {
 						t.Fatal("duplicate across rule pages")
+					}
+					if strings.HasPrefix(r.Name, "Page rule ") && (len(r.Approvers) != 1 || r.Approvers[0].GroupName == nil || *r.Approvers[0].GroupName != r.ID.String()) {
+						t.Fatalf("wrong approvers for %s: %+v", r.ID, r.Approvers)
 					}
 					seen[r.ID.String()] = true
 				}

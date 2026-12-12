@@ -96,7 +96,7 @@ func governanceViews(ctx context.Context, q *dbgen.Queries, out []ServerView, in
 	}
 	for _, r := range repls {
 		out[index[r.ServerID]].Governance.Replacement = &ReplacementRef{ID: r.ReplacementID, Slug: r.Slug, Name: r.Name, TeamSlug: r.TeamSlug,
-			TeamName: r.TeamName, Published: r.PublishState == StatePublished, teamID: r.TeamID}
+			TeamName: r.TeamName, Published: r.PublishState == StatePublished && r.CatalogVisible, teamID: r.TeamID}
 	}
 	for _, t := range pend {
 		out[index[t.ServerID]].Governance.PendingTransfer = &TransferRef{ID: t.ID, ToTeamSlug: t.ToTeamSlug, ToTeamName: t.ToTeamName,

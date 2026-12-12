@@ -147,8 +147,19 @@ lifecycle, transfers and ceilings are never changed by automation tokens. See [r
 
 **Publishing policy**: platform setting `approval_required` | `self_publish` with per-team override.
 
-**Gateway**: owner (team or platform), slug, name, description, enabled, selected capabilities (each with an
-optional minimum team role), access grants (team | user | SSO group), payload capture setting.
+**Gateways** have a personal, team or platform owner, an immutable endpoint, a name, a description, an
+enabled switch and selected capabilities. Team gateways support minimum roles. Platform gateways support
+grants to teams, people and SSO groups.
+
+**Personal gateways** (decisions 96 and 97) belong to one user. When enabled, users may create up to
+the configured quota (default 10) without team membership. They choose approved capabilities within
+the server audience, permitted gateway types and sensitivity limits. Catalog visibility is independent
+of permission to use the server. Only the owner edits selections or connects clients. Platform admins
+can inspect metadata, suspend, lift suspension or delete with an audited reason. Personal endpoints
+use `/mcp/{namespace}/{owner}/{slug}`. See [gateway policy](docs/phase3-gateways.md#catalog-access-and-personal-gateway-policy).
+Team service accounts, sharing, role minimums, custom rate limits and
+gateway payload capture are unavailable. Server policies, audit, call logging and live availability checks
+continue to apply.
 
 **Gateway access requests** (decision 83, unreleased #32): platform gateways opt into discoverability and
 private user/team requests. Platform admins and named gateway-specific stewards decide, never the requester;

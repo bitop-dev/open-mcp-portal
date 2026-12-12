@@ -17,10 +17,11 @@
 import { type ReactNode, useState } from "react";
 import { type DataTableColumn, DataTable, type DataTableProps } from "@/components/ui/data-table/data-table";
 import { EmptyState } from "@/components/ui/empty-state/empty-state";
-import { type Facet, type FilterValues, filterValuesFromSearchParams, filterValuesToSearchParams } from "@/components/ui/filter-bar/filter-bar";
+import { type Facet, type FacetOption, type FilterValues, filterValuesFromSearchParams, filterValuesToSearchParams } from "@/components/ui/filter-bar/filter-bar";
 import { Stack } from "@/components/ui/layout/layout";
 import { PageHeader } from "@/components/ui/page-header/page-header";
 import { NARROW_QUERY, useMediaQuery } from "@/lib/bitop-utils";
+import { isUUID } from "@/lib/validation";
 import { useSearchParams } from "@/lib/url-search";
 import s from "../../pages/shared.module.css";
 import { ActionMenu, type ActionItem } from "./action-menu";
@@ -29,10 +30,25 @@ import { RelativeTime } from "./relative-time";
 /** The search-text URL parameter. */
 export const SEARCH_PARAM = "q";
 
+/** A server-side filter whose choices may still be loading or limited to one page. */
+export function remoteSelect(id: string, label: string, placeholder: string, options: FacetOption[]) {
+  return { id, label, type: "select" as const, placeholder, options, remote: true };
+}
+
 /** Facet values and search text from the URL, and setters that write them back (replacing history). */
 export function useListFilters<T>(facets: Facet<T>[] = []) {
   const [params, setParams] = useSearchParams();
-  const values = filterValuesFromSearchParams(facets, params);
+  // Keep the URL selection visible until its label resolves. Static enums
+  // still reject unknown values through the registry's normal parser.
+  const resolved = facets.map((facet) => {
+    if (facet.type !== "select" || !("remote" in facet) || !facet.remote) return facet;
+    const value = params.get(facet.id);
+    if (!value || facet.options.some((option) => option.value === value)) return facet;
+    const valid = facet.id === "team" ? /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value) : isUUID(value);
+    if (!valid) return facet;
+    return { ...facet, options: [...facet.options, { value, label: value }] };
+  });
+  const values = filterValuesFromSearchParams(resolved, params);
   const query = params.get(SEARCH_PARAM) ?? "";
   const setValues = (next: FilterValues) => setParams((p) => filterValuesToSearchParams(facets, next, p));
   const setQuery = (next: string) =>
@@ -42,7 +58,7 @@ export function useListFilters<T>(facets: Facet<T>[] = []) {
       else out.delete(SEARCH_PARAM);
       return out;
     });
-  return { values, setValues, query, setQuery };
+  return { values, setValues, query, setQuery, facets: resolved };
 }
 
 /** A sortable column showing a relative date. */
@@ -174,7 +190,7 @@ export function ListPage<T>({
       columnsMenu
       hiddenColumns={hiddenColumns}
       onHiddenColumnsChange={setHiddenColumns}
-      facets={facets}
+      facets={facets && filters.facets}
       facetValues={filters.values}
       onFacetValuesChange={filters.setValues}
       filterable={Boolean(search)}

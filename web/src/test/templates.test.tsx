@@ -8,7 +8,8 @@ import { axe } from "vitest-axe";
 import { useCurrentCrumbTail } from "../components/layout/crumb-tail";
 import { orderActions } from "../components/templates/action-menu";
 import { DetailPage } from "../components/templates/detail-page";
-import { ListPage } from "../components/templates/list-page";
+import { useIntent } from "../lib/intents";
+import { ListPage, remoteSelect, useListFilters } from "../components/templates/list-page";
 import { RecordPage, useRecordParam } from "../components/templates/record-page";
 import { TakeoverHost } from "../components/templates/takeover";
 import { DangerAction, DangerZone, SettingsPage, SettingsSection } from "../components/templates/settings-page";
@@ -177,7 +178,55 @@ const rows: Row[] = [
   { id: "3", name: "Calendar", status: "ready", updatedAt: "2026-09-22T10:00:00Z" },
 ];
 
+it("consumes a quick action once even when returning to the same history entry", async () => {
+  const handler = vi.fn();
+  const { router } = renderAt(() => {
+    useIntent("create-team", handler);
+    return <h1>Teams</h1>;
+  }, "/other");
+  await screen.findByText("Other page");
+  const blockerFn = vi.fn(() => true);
+  const unblock = router.history.block({ blockerFn });
+  act(() => { void router.navigate({ to: "/", state: { intent: "create-team" } }); });
+  await waitFor(() => expect(blockerFn).toHaveBeenCalled());
+  unblock();
+  await act(() => router.navigate({ to: "/" }));
+  await screen.findByText("Teams");
+  expect(handler).not.toHaveBeenCalled();
+  act(() => router.history.back());
+  await screen.findByText("Other page");
+  await act(() => router.navigate({ to: "/", state: { intent: "create-team" } }));
+  await waitFor(() => expect(handler).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(router.state.location.state.intent).toBeUndefined());
+  act(() => router.history.back());
+  await screen.findByText("Other page");
+  act(() => router.history.forward());
+  await screen.findByText("Teams");
+  expect(handler).toHaveBeenCalledTimes(1);
+});
+
 describe("ListPage", () => {
+  it("keeps remote filter IDs through loading, partial options and another filter change", async () => {
+    const user = userEvent.setup();
+    const { router } = renderAt(() => {
+      const [loaded, setLoaded] = useState(false);
+      const filters = useListFilters([
+        remoteSelect("serviceAccount", "Account", "Any", []),
+        remoteSelect("provider", "Provider", "Any", loaded ? [{ value: "other", label: "Other" }] : []),
+        { type: "toggle", id: "active", label: "Active", options: [{ value: "yes", label: "Yes" }] },
+      ]);
+      return <>
+        <output>{JSON.stringify(filters.values)}</output>
+        <button onClick={() => setLoaded(true)}>Load</button>
+        <button onClick={() => filters.setValues({ ...filters.values, active: ["yes"] })}>Filter</button>
+      </>;
+    }, "/?provider=0eaa6733-81a0-4309-b37d-b03fbd4baca7&active=invalid&serviceAccount=nope");
+    expect(await screen.findByRole("status")).toHaveTextContent('{"provider":["0eaa6733-81a0-4309-b37d-b03fbd4baca7"]}');
+    await user.click(screen.getByText("Load"));
+    await user.click(screen.getByText("Filter"));
+    await waitFor(() => expect(search(router)).toEqual({ provider: "0eaa6733-81a0-4309-b37d-b03fbd4baca7", active: "yes" }));
+  });
+
   const onDelete = vi.fn();
   const List = ({ data = rows }: { data?: Row[] }) => (
     <ListPage<Row>
@@ -284,6 +333,22 @@ describe("RecordPage", () => {
     await waitFor(() => expect(search(router).record).toBeUndefined());
     expect(await screen.findByRole("button", { name: "View Catalog" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Catalog" })).toBeNull();
+  });
+
+  it("closes a direct link in place after an earlier visit to the same ID", async () => {
+    const user = userEvent.setup();
+    const { router } = renderAt(Records);
+    await user.click(await screen.findByRole("button", { name: "View Catalog" }));
+    await screen.findByRole("region", { name: "Catalog" });
+    act(() => router.history.back());
+    await screen.findByRole("button", { name: "View Catalog" });
+    act(() => router.history.push("/other"));
+    await screen.findByText("Other page");
+    await act(() => router.navigate({ to: "/", search: { record: 2 } as never }));
+    await user.click(await screen.findByRole("link", { name: "Back to Documents" }));
+    await screen.findByRole("button", { name: "View Catalog" });
+    expect(router.state.location.pathname).toBe("/");
+    expect(search(router).record).toBeUndefined();
   });
 
   it("opening adds a history entry, so Back closes it", async () => {

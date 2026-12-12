@@ -65,6 +65,10 @@ function GatewayCell({ g, admin }: { g: OAuthGrant; admin: boolean }) {
       </span>
     );
   }
+  if (g.gateway.personal) {
+    if (admin) return <span>{g.gateway.name}</span>;
+    return <TextLink render={<Link to="/gateways/personal/$gatewayId" params={{ gatewayId: g.gateway.id }} />}>{g.gateway.name}</TextLink>;
+  }
   const link = admin ? <Link to="/admin/gateways/$gatewayId" params={{ gatewayId: g.gateway.id }} /> : <Link to="/gateways/$gatewayId" params={{ gatewayId: g.gateway.id }} />;
   return <TextLink render={link}>{g.gateway.name}</TextLink>;
 }

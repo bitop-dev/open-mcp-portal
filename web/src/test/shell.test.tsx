@@ -51,7 +51,7 @@ describe("app shell", () => {
     const first = renderApp("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Welcome, Una" })).toBeInTheDocument();
     expect(screen.getByText("You aren't on a team yet.")).toBeInTheDocument();
-    expect(screen.getByText(/Teams own the MCP servers and gateways people connect to/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create personal gateway" })).toHaveAttribute("href", "/gateways/personal?form=new");
     // Without a request form or help link: ask a platform admin.
     expect(screen.getByText(/To join a team, ask one of its owners to add you\. Not sure who\? Ask a platform admin\./)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Request a new team" })).toBeNull();

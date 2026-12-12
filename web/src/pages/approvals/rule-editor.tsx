@@ -7,9 +7,9 @@ import { Alert, ErrorAlert } from "@/components/ui/alert/alert";
 import { Checkbox, CheckboxGroup } from "@/components/ui/checkbox/checkbox";
 import { Field } from "@/components/ui/field/field";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input/input";
+import { isUUID } from "@/lib/validation";
 import { TargetPicker } from "./target-picker";
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
 const defaults = (team?: string): RuleInput => ({
   name: "",
@@ -53,12 +53,12 @@ function Editor({ team, rule, onClose }: { team?: string; rule?: ApprovalRule; o
     const userIds = lines(users), groupNames = lines(groups);
     let error: string | null = null;
     if (!input.name.trim()) error = "Enter a rule name.";
-    else if (!uuid.test(input.targetId)) error = "Choose a target owned by this scope.";
-    else if (selector === "capability" && !uuid.test(input.capabilityId ?? "")) error = "Enter the UUID of a tool capability belonging to this target (or selected through this gateway).";
+    else if (!isUUID(input.targetId)) error = "Choose a target owned by this scope.";
+    else if (selector === "capability" && !isUUID(input.capabilityId ?? "")) error = "Enter the UUID of a tool capability belonging to this target (or selected through this gateway).";
     else if (selector === "classes" && input.classes.length === 0) error = "Choose at least one tool class, or select a capability instead.";
     else if (!Number.isInteger(input.pendingMinutes) || input.pendingMinutes < 5 || input.pendingMinutes > 1440) error = "Pending lifetime must be a whole number from 5 to 1440 minutes (24 hours).";
     else if (!Number.isInteger(input.validMinutes) || input.validMinutes < 1 || input.validMinutes > 60) error = "Approved validity must be a whole number from 1 to 60 minutes.";
-    else if (userIds.some((id) => !uuid.test(id))) error = "Each approver user must be an active user's UUID, one per line; use the separate group field for exact SSO group names.";
+    else if (userIds.some((id) => !isUUID(id))) error = "Each approver user must be an active user's UUID, one per line; use the separate group field for exact SSO group names.";
     else if (new Set(userIds).size !== userIds.length || new Set(groupNames).size !== groupNames.length) error = "Remove duplicate approver users or groups.";
     setValidation(error);
     if (error) return;

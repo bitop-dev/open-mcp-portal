@@ -10,7 +10,7 @@ import { Activity } from "lucide-react";
 import { api, unwrap } from "@/api/client";
 import { callColumns, callLabel, callsPrivacy, noCalls, outcomeFacet, serviceAccountFacet, useAdminServiceAccountOptions } from "@/components/gateways/calls-table";
 import type { CallOutcome, McpCall } from "@/components/gateways/labels";
-import { ListPage, useListFilters } from "@/components/templates/list-page";
+import { remoteSelect, ListPage, useListFilters } from "@/components/templates/list-page";
 import { Alert } from "@/components/ui/alert/alert";
 import type { Facet, FacetOption } from "@/components/ui/filter-bar/filter-bar";
 import { NARROW_QUERY, useMediaQuery } from "@/lib/bitop-utils";
@@ -42,11 +42,11 @@ function useFacets(): Facet<McpCall>[] {
   const team = params.get("team") || undefined;
   const accounts = useAdminServiceAccountOptions(team);
   return [
-    { id: "gateway", label: "Gateway", type: "select", placeholder: "Any gateway", options: gateways },
-    { id: "server", label: "Server", type: "select", placeholder: "Any server", options: servers },
+    remoteSelect("gateway", "Gateway", "Any gateway", gateways),
+    remoteSelect("server", "Server", "Any server", servers),
     outcomeFacet,
-    { id: "person", label: "Person", type: "select", placeholder: "Anyone", options: people },
-    { id: "team", label: "Team", type: "select", placeholder: "Any team", options: teams.data ?? [] },
+    remoteSelect("person", "Person", "Anyone", people),
+    remoteSelect("team", "Team", "Any team", teams.data ?? []),
     serviceAccountFacet(accounts),
     dateFacet<McpCall>(),
   ];

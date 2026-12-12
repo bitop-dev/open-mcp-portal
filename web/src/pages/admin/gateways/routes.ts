@@ -3,3 +3,4 @@ export { AdminGatewaysPage } from "./list";
 export { AdminGatewayPage } from "./record";
 export { AdminCallsPage } from "./calls";
 export { AdminCallPage } from "./call";
+export { AdminPersonalGatewaysPage } from "./personal";

@@ -19,6 +19,7 @@ import { ListPage, timeColumn, useListFilters } from "../../components/templates
 import { terms } from "../../lib/terms";
 import { Alert } from "@/components/ui/alert/alert";
 import { CellText, type DataTableColumn } from "@/components/ui/data-table/data-table";
+import { Button } from "@/components/ui/button/button";
 import { TextLink } from "@/components/ui/text-link/text-link";
 import { NARROW_QUERY, useMediaQuery } from "@/lib/bitop-utils";
 import s from "../shared.module.css";
@@ -81,7 +82,7 @@ const columns = (narrow: boolean): DataTableColumn<Server>[] => [
 ];
 
 /** How people get to use what's in the catalog. */
-export const gatewaysNote = "The catalog shows what each server offers. To use its tools, people connect through a gateway, which is where access is granted.";
+export const gatewaysNote = "Choose approved tools, prompts and resources for a personal gateway or use a shared gateway from My gateways.";
 
 export function CatalogPage() {
   const { query } = useListFilters();
@@ -98,6 +99,7 @@ export function CatalogPage() {
     <ListPage<Server>
       id="catalog"
       title={terms.catalog}
+      primaryAction={<Button render={<Link to="/gateways/personal" search={{ form: "new" }} />}>Create personal gateway</Button>}
       description="The company's MCP servers: published by the teams that run them, with the capabilities that were approved."
       notices={<Alert tone="info">{gatewaysNote}</Alert>}
       caption="Published MCP servers"

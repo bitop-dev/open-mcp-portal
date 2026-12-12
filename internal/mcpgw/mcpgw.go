@@ -149,7 +149,7 @@ const (
 // refused.
 const DeniedKeyScope = "key_scope"
 
-var slugRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$`)
+var slugRE = regexp.MustCompile(`^(?:[a-z][a-z0-9]{0,15}/[0-9a-f]{32}/)?[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$`)
 
 // Handler serves /mcp/{slug}.
 type Handler struct {

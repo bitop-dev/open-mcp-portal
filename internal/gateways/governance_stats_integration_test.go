@@ -121,6 +121,7 @@ func TestGatewayStatsMirrorsAvailability(t *testing.T) {
 			rank := map[string]int{"public": 0, "internal": 1, "confidential": 2, "restricted": 3}
 			retired := it.Server.Lifecycle == "sunset" || (it.Server.SunsetAt != nil && it.Server.SunsetAt.Before(time.Now()))
 			want := !retired && rank[it.Server.Sensitivity] <= rank[row.MaxSensitivity] &&
+				(g.kind != OwnerTeam || it.Server.PublishState != "published" || rank[it.Server.Sensitivity] <= rank["internal"]) &&
 				(it.Server.PublishState == "published" || (g.kind == OwnerTeam && it.Server.TeamID == owner))
 			if ok != want {
 				t.Errorf("%s: %s is available=%v (%q), the rule says %v", g.kind+"/"+g.ceiling, it.Server.Slug, ok, why, want)

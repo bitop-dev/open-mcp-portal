@@ -55,7 +55,7 @@ type Props = { gateway: Gateway; scope: GatewayScope; abilities: GatewayAbilitie
 function readOnlyNote(gateway: Gateway, scope: GatewayScope) {
   if (scope.kind === "team") return "Members can view the gateway's settings. Owners and admins can change them.";
   // Admin's record of a team gateway already explains who changes it, above the tabs.
-  if (gateway.ownerKind === "team") return null;
+  if (gateway.ownerKind !== "platform") return null;
   return adminOnly;
 }
 
@@ -124,12 +124,12 @@ export function GatewaySettingsTab({ gateway, scope, abilities }: Props) {
         <Switch
           label="Enabled"
           description="Turned off, the endpoint answers “not found” to everyone. Its capabilities and access stay as they are."
-          disabled={!canEdit}
+          disabled={!canEdit || Boolean(gateway.suspensionReason)}
           checked={form.enabled}
           onCheckedChange={(v) => setForm((f) => ({ ...f, enabled: v }))}
         />
       </SettingsSection>
-      <RateLimitSection
+      {scope.kind !== "personal" && <RateLimitSection
         gateway={gateway}
         mode={form.rateMode}
         value={form.rate}
@@ -139,7 +139,7 @@ export function GatewaySettingsTab({ gateway, scope, abilities }: Props) {
           if (limitRefusal(save.error)) save.reset();
           setForm((f) => ({ ...f, rateMode, rate }));
         }}
-      />
+      />}
       <CeilingSection
         value={form.maxSensitivity}
         saved={saved.maxSensitivity}
@@ -147,8 +147,8 @@ export function GatewaySettingsTab({ gateway, scope, abilities }: Props) {
         unavailable={gateway.unavailableCount}
         onChange={(maxSensitivity) => setForm((f) => ({ ...f, maxSensitivity }))}
       />
-      <CaptureSection gateway={gateway} checked={form.capturePayloads} disabled={!canEdit} onChange={(v) => setForm((f) => ({ ...f, capturePayloads: v }))} />
-      {canEdit && <DeleteGateway gateway={gateway} scope={scope} />}
+      {scope.kind !== "personal" && <CaptureSection gateway={gateway} checked={form.capturePayloads} disabled={!canEdit} onChange={(v) => setForm((f) => ({ ...f, capturePayloads: v }))} />}
+      {canEdit && !gateway.suspensionReason && <DeleteGateway gateway={gateway} scope={scope} />}
       <ConfirmMutationDialog
         target={confirming === "capture" ? form : null}
         onClose={() => setConfirming(null)}
@@ -169,9 +169,11 @@ export function GatewaySettingsTab({ gateway, scope, abilities }: Props) {
         mutation={save}
         onConfirm={() => save.mutate()}
         title={`Disable ${gateway.name}?`}
-        description={`Everyone using it loses access at once: its endpoint answers “not found” until it's enabled again. Its capabilities${
-          gateway.ownerKind === "platform" ? " and grants" : ""
-        } stay as they are.`}
+        description={
+          scope.kind === "personal"
+            ? "Your clients lose access until you enable the gateway again. Your selection is kept."
+            : `Everyone using it loses access at once: its endpoint answers “not found” until it's enabled again. Its capabilities${gateway.ownerKind === "platform" ? " and grants" : ""} stay as they are.`
+        }
         confirmLabel="Disable gateway"
       />
     </SettingsPage>
@@ -220,7 +222,11 @@ function DeleteGateway({ gateway, scope }: { gateway: Gateway; scope: GatewaySco
         mutation={del}
         onConfirm={() => del.mutate()}
         title={`Delete ${gateway.name}?`}
-        description={`Everyone using ${gateway.url} loses access immediately. Its slug becomes free for another gateway.`}
+        description={
+          scope.kind === "personal"
+            ? "Your clients lose access immediately. The URL can be reused by another gateway."
+            : `Everyone using ${gateway.url} loses access immediately. Its slug becomes free for another gateway.`
+        }
         confirmLabel="Delete gateway"
       />
     </DangerZone>

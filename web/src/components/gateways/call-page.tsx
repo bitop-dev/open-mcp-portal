@@ -89,7 +89,7 @@ export function CallPage({ scope, callId, canViewPayload, elsewhere }: Props) {
   if (!call.data) return <ErrorAlert error={call.error} title="Couldn't load this call" onRetry={() => void call.refetch()} />;
   const c = call.data;
   const gatewayLink =
-    scope.kind === "admin" && c.gateway.exists ? <TextLink render={<Link to="/admin/gateways/$gatewayId" params={{ gatewayId: c.gateway.id }} />}>{c.gateway.name}</TextLink> : undefined;
+    scope.kind === "admin" && c.gateway.exists && !c.gateway.personal ? <TextLink render={<Link to="/admin/gateways/$gatewayId" params={{ gatewayId: c.gateway.id }} />}>{c.gateway.name}</TextLink> : undefined;
   return (
     <Stack gap={6} className={s.page}>
       <PageHeader

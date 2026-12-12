@@ -21,7 +21,7 @@ func validateSelectionItems(g dbgen.Gateway, items []SelectionInput, current map
 		seen[it.CapabilityID] = true
 		if it.MinRole != nil {
 			if g.OwnerKind != OwnerTeam {
-				return nil, unprocessable("min_role_not_allowed", "Platform gateways have no minimum team role",
+				return nil, unprocessable("min_role_not_allowed", "Only team gateways have a minimum team role",
 					map[string]any{"capabilityIds": []uuid.UUID{it.CapabilityID}})
 			}
 			if !authz.ValidTeamRole(*it.MinRole) {
@@ -36,7 +36,7 @@ func validateSelectionItems(g dbgen.Gateway, items []SelectionInput, current map
 }
 
 func resolveAddedSelection(ctx context.Context, q *dbgen.Queries, g dbgen.Gateway, added []uuid.UUID, names, kinds map[uuid.UUID]string) error {
-	offered, err := options(ctx, q, teamOf(g), OptionParams{}, added)
+	offered, err := options(ctx, q, teamOf(g), g.OwnerUserID, OptionParams{}, added)
 	if err != nil {
 		return err
 	}

@@ -13,7 +13,7 @@ it may use, and every upstream call carries a signed identity of the user. Calls
 
 | Table | Columns (main) |
 |---|---|
-| `gateways` | id, slug (global, immutable), name, description, owner_kind `team`/`platform`, team_id (team gateways), enabled, capture_payloads (Phase 6; stored now, default false), revision, timestamps |
+| `gateways` | id, slug (immutable endpoint path), name, description, owner_kind `team`/`platform`/`personal`, team_id (team gateways), owner_user_id (personal gateways), enabled, capture_payloads (Phase 6; stored now, default false), revision, timestamps |
 | `gateway_capabilities` | gateway_id, capability_id, min_team_role (team gateways only; nullable), added_by/at |
 | `gateway_grants` | gateway_id, subject_kind `team`/`user`/`group`, team_id / user_id / group (exactly one), added_by/at |
 | `signing_keys` | kid, alg `ES256`, private key (encrypted with `ENCRYPTION_KEY`), public JWK, state `next`/`active`/`retiring`/`retired`, created_at, activated_at, retire_after |
@@ -24,13 +24,64 @@ it may use, and every upstream call carries a signed identity of the user. Calls
 
 ## Who may build what
 
+- **Personal gateways** — a signed-in user creates and manages their own private endpoints. Only approved
+  capabilities from published servers are eligible, even if the user manages a server's owning team.
+  OAuth clients and personal API keys act as the owner. No grants, access requests or team service accounts.
+  Rate limits are inherited. A server's recording and approval policies still apply. Authorized staff
+  can see gateway names in audit, call and usage records. Only the owner can open the settings.
+  The owner receives deprecation and sunset notices through the governance loop.
+  A changed tool definition stays hidden until approved. A previously curated tool then stays unavailable
+  until the owner reviews and saves or resets its policy.
 - **Team gateways** — team owners/admins create and edit (decision 16). They may select:
-  - any capability of the team's own servers (private or published, enabled, listed), and
+  - listed capabilities of enabled servers the team owns, subject to catalog access policy, and
   - approved capabilities of published catalog servers.
   Access: the team's members, filtered by each capability's optional minimum role.
 - **Platform gateways** — platform admins create and edit. Only approved capabilities of published servers.
   Access: explicit grants to teams, users or SSO groups. No minimum-role setting.
-- Auditors read everything; members can read the team's gateways and copy their connection details.
+- Auditors can inspect platform and team gateway settings; members can read the team's gateways and copy their connection details.
+
+## Catalog access and personal gateway policy
+
+In **Admin → Settings → Personal gateways**, platform admins can turn creation on or off, set the
+per-user quota (1–1,000, default 10), change the namespace for new URLs, set the maximum personal
+sensitivity and choose Everyone or Managed gateways only as the default audience. Lowering the
+quota preserves existing endpoints. Disabled and suspended endpoints count until deleted. The
+maximum sensitivity applies immediately, including to previously selected capabilities.
+
+A personal endpoint looks like `/mcp/p/38ab93184246447991eef2d931f82a05/research`. The owner
+segment is the user's stable UUID without hyphens. Owners choose the last segment, unique within
+their own gateways across all namespaces. The API returns the entire relative path in `slug` and
+the full endpoint in `url`. The namespace defaults to `p`. Existing URLs and OAuth resources stay
+unchanged when it changes. Team and platform gateways still share `/mcp/{slug}`.
+
+In **Admin → MCP servers → a server → Publishing & access**, turn off **Use platform defaults**
+to approve a different policy. Saving records the administrator and the approval's sensitivity.
+A later increase beyond that label blocks the override until an administrator reviews it again.
+Restoring inheritance removes the custom audience. The initial catalog defaults are as follows.
+
+| Server label | Personal and team gateways | Platform gateways |
+| --- | --- | --- |
+| Public or internal | Allowed | Allowed |
+| Confidential or restricted | Require explicit administrator override | Allowed |
+
+A team's own private servers keep their existing team-local access under inherited policy.
+Explicit server restrictions also apply to the owning team. Existing publishing review, individual
+gateway ceilings, gateway grants, minimum roles, tool approvals and upstream sign-in still apply.
+
+- Visibility controls catalog search and detail. Hiding a listing alone leaves authorized use intact.
+  To withdraw access, revoke gateway permissions or unpublish the server.
+- **Everyone** still requires gateway access. **Managed gateways only** excludes personal use.
+  **Selected** matches any of up to 500 active user IDs, active team IDs or exact SSO group names.
+  A service account can qualify only through its active team. An administrator can configure a
+  platform gateway for recipients without acquiring access. A team can configure a gateway for an
+  eligible member. The actual caller must match on every use.
+- Removing an audience member or lowering a ceiling can make a saved selection unavailable.
+  The owner can remove the selection. Existing clients cannot use it while access is denied.
+- **Gateway oversight** lists owner emails and selected capability names and links to calls.
+  Only platform admins can inspect this inventory. Suspending disables an endpoint and prevents
+  owner reactivation or deletion. Releasing it leaves it off until the owner chooses to enable it. Suspension,
+  release and deletion each require an audit reason. Only the suspension reason is displayed to
+  the owner. These controls never expose credentials or allow an administrator to connect as the owner.
 
 ## Runtime (`/mcp/{slug}`)
 
@@ -61,6 +112,14 @@ it may use, and every upstream call carries a signed identity of the user. Calls
 ## Management API (to be added to `api/openapi.yaml`)
 
 ```text
+GET/PUT           /v1/admin/settings/personal-gateways
+GET/PUT           /v1/admin/mcp-servers/{serverId}/catalog-access
+GET               /v1/admin/personal-gateways
+PUT               /v1/admin/personal-gateways/{gatewayId}/moderation
+GET/POST          /v1/me/personal-gateways
+GET/PATCH/DELETE  /v1/me/personal-gateways/{gatewayId}
+GET/PUT           /v1/me/personal-gateways/{gatewayId}/capabilities
+GET               /v1/me/personal-gateway-options
 GET/POST          /v1/teams/{team}/gateways
 GET/PATCH/DELETE  /v1/teams/{team}/gateways/{gatewayId}
 GET/PUT           /v1/teams/{team}/gateways/{gatewayId}/capabilities      (whole selection, If-Match)
@@ -80,6 +139,10 @@ GET               /.well-known/jwks.json                                 (outsid
 - Team › Gateways: list, create (takeover), record with Overview (URL + "Connect" snippets for Claude Code,
   VS Code, Cursor), Capabilities (picker grouped by server, own vs catalog, min role), Activity (calls), Settings.
 - Admin › Gateways: same plus Access (grants: teams, users, SSO groups) and the platform-wide call log.
+- Admin › MCP servers › Add MCP server opens registration for an active team where the admin is an
+  editor or above. Teams remain accountable for servers. Publication follows the existing approval policy.
+- Workspace › Catalog › Create personal gateway opens the creation form. My gateways › Personal gateways
+  includes disabled endpoints so the owner can enable them again.
 - Workspace › My gateways: everything the person can use, with connect snippets.
 - Account › API keys (if Q1 = yes).
 
@@ -140,7 +203,7 @@ Code: `internal/gateways` (service, availability, grants), `internal/mcpgw` (`/m
   of My gateways, and show every selected capability as `team_archived`; its servers leave the catalog,
   gateway-options and the health loop, and other teams' and platform gateways mark their capabilities `team_archived`
   (kept in a selection, not addable). Every list and call re-checks this.
-- **Access.** Platform admins and auditors read every gateway but can only *use* a team gateway if they are members, and a
+- **Access.** Platform admins and auditors read every shared gateway but can only *use* a team gateway if they are members, and a
   platform gateway if granted. Group grants match `users.groups` exactly (case-sensitive); `/v1/me` returns the stored groups and
   `MyGateway.groups` names the caller's groups a gateway is granted to. Platform admins may switch a team gateway off/on (`PATCH enabled`), nothing else (`403 team_gateway`);
   `GET …/grants` of a team gateway is `[]`.

@@ -845,6 +845,36 @@ func (q *Queries) ListApprovalRules(ctx context.Context, arg ListApprovalRulesPa
 	return items, nil
 }
 
+const listApproversForRules = `-- name: ListApproversForRules :many
+SELECT rule_id, kind, user_id, group_name FROM approval_rule_approvers WHERE rule_id = ANY($1::uuid[])
+ORDER BY rule_id, kind, user_id, group_name
+`
+
+func (q *Queries) ListApproversForRules(ctx context.Context, ruleIds []uuid.UUID) ([]ApprovalRuleApprover, error) {
+	rows, err := q.db.Query(ctx, listApproversForRules, ruleIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ApprovalRuleApprover{}
+	for rows.Next() {
+		var i ApprovalRuleApprover
+		if err := rows.Scan(
+			&i.RuleID,
+			&i.Kind,
+			&i.UserID,
+			&i.GroupName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMatchingApprovalRules = `-- name: ListMatchingApprovalRules :many
 SELECT id, name, team_id, target_kind, target_id, capability_id, classes, enabled, pending_minutes, valid_minutes, allow_service_account_admins, revision, created_by, created_at, updated_at FROM approval_rules WHERE enabled AND
     ((target_kind = 'server' AND target_id = $1) OR

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -533,4 +534,43 @@ func TestSCIMCleanupIsIncompleteUnderContention(t *testing.T) {
 	if n := e.scalar(`SELECT count(*)::text FROM api_keys WHERE id=$1 AND revoked_at IS NOT NULL`, key.Key.Id); n != "1" {
 		t.Fatal("clean-up did not revoke the key")
 	}
+}
+
+func TestSCIMListMembershipsStayWithTheirOwners(t *testing.T) {
+	e := newSCIMEnv(t, scim.EnrollmentOptional)
+	blue := e.createUser("blue@example.test", "blue", true)
+	green := e.createUser("green@example.test", "green", true)
+	red := e.createUser("red@example.test", "red", true)
+	group := func(name string, ids ...string) string {
+		members := make([]any, len(ids))
+		for i, id := range ids {
+			members[i] = map[string]any{"value": id}
+		}
+		return e.mustSCIM(201, "POST", "/Groups", map[string]any{"displayName": name, "members": members})["id"].(string)
+	}
+	both, one, empty := group("both", blue, green), group("one", blue), group("empty")
+	check := func(path, field string, want map[string][]string) {
+		t.Helper()
+		page := e.mustSCIM(200, "GET", path, nil)
+		rows := page["Resources"].([]any)
+		if len(rows) != len(want) {
+			t.Fatalf("%s: got %d resources", path, len(rows))
+		}
+		for _, row := range rows {
+			resource := row.(map[string]any)
+			id := resource["id"].(string)
+			expected, ok := want[id]
+			slices.Sort(expected)
+			var got []string
+			for _, link := range resource[field].([]any) {
+				got = append(got, link.(map[string]any)["value"].(string))
+			}
+			if !ok || !slices.Equal(got, expected) {
+				t.Fatalf("%s: wrong links in %v", path, resource)
+			}
+			delete(want, id)
+		}
+	}
+	check("/Users", "groups", map[string][]string{blue: {both, one}, green: {both}, red: nil})
+	check("/Groups", "members", map[string][]string{both: {blue, green}, one: {blue}, empty: nil})
 }

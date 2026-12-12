@@ -27,6 +27,9 @@ func requesterGatewayAccess(ctx context.Context, q *dbgen.Queries, b Binding) (b
 		}
 		return false, err
 	}
+	if g.OwnerKind == "personal" {
+		return b.RequesterKind == "user" && g.OwnerUserID.Valid && g.OwnerUserID.UUID == b.RequesterID && minimum == nil, nil
+	}
 	var role string
 	var grants []dbgen.GatewayGrant
 	switch b.RequesterKind {

@@ -128,6 +128,7 @@ SELECT c.id, c.occurred_at, c.request_id, c.method, c.exposed_name, c.gateway_id
        c.request_bytes, c.response_bytes, c.service_account_id, c.oauth_client_name, c.provider_slug, c.identity_sent,
        c.agent_id, c.agent_name, c.via_platform_id, c.via_platform_name, c.person_present, c.trace_id, c.tool_class,
        (g.id IS NOT NULL)::bool AS gateway_exists,
+       (g.owner_user_id IS NOT NULL)::bool AS gateway_personal,
        COALESCE(g.slug, c.gateway_slug)::text AS gateway_slug, COALESCE(g.name, c.gateway_name)::text AS gateway_name,
        (s.id IS NOT NULL)::bool AS server_exists,
        COALESCE(s.slug, c.server_slug, '')::text AS server_slug, COALESCE(s.name, c.server_name, '')::text AS server_name,
@@ -215,6 +216,7 @@ type ListMCPCallsRow struct {
 	TraceID                *string
 	ToolClass              *string
 	GatewayExists          bool
+	GatewayPersonal        bool
 	GatewaySlug            string
 	GatewayName            string
 	ServerExists           bool
@@ -289,6 +291,7 @@ func (q *Queries) ListMCPCalls(ctx context.Context, arg ListMCPCallsParams) ([]L
 			&i.TraceID,
 			&i.ToolClass,
 			&i.GatewayExists,
+			&i.GatewayPersonal,
 			&i.GatewaySlug,
 			&i.GatewayName,
 			&i.ServerExists,

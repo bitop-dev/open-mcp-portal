@@ -98,6 +98,7 @@ type Ref struct {
 	ID         uuid.UUID
 	Slug, Name string
 	Exists     bool
+	Personal   bool
 }
 
 // Metrics aggregate calls.
@@ -413,7 +414,7 @@ func describe(r *Row, groupBy string, a aggRow) {
 		r.Label, r.Capability = a.e1, c
 	case ByTeam:
 		if a.key == "platform" {
-			r.Label = "Platform"
+			r.Label = "Platform and personal"
 			return
 		}
 		id, _ := uuid.Parse(a.key)
@@ -426,9 +427,11 @@ func describe(r *Row, groupBy string, a aggRow) {
 // label replaces recorded names with current ones while objects exist.
 func (s *Service) label(ctx context.Context, groupBy string, rows map[string]*Row) error {
 	var table string
+	personal := "false"
 	switch groupBy {
 	case ByGateway:
 		table = "gateways"
+		personal = "owner_user_id IS NOT NULL"
 	case ByServer, ByCapability:
 		table = "mcp_servers"
 	case ByTeam:
@@ -454,7 +457,7 @@ func (s *Service) label(ctx context.Context, groupBy string, rows map[string]*Ro
 	if len(ids) == 0 {
 		return nil
 	}
-	res, err := s.pool.Query(ctx, "SELECT id, slug::text, name FROM "+table+" WHERE id = ANY($1)", ids)
+	res, err := s.pool.Query(ctx, "SELECT id, slug::text, name, "+personal+" FROM "+table+" WHERE id = ANY($1)", ids)
 	if err != nil {
 		return err
 	}
@@ -462,11 +465,12 @@ func (s *Service) label(ctx context.Context, groupBy string, rows map[string]*Ro
 	for res.Next() {
 		var id uuid.UUID
 		var slug, name string
-		if err := res.Scan(&id, &slug, &name); err != nil {
+		var private bool
+		if err := res.Scan(&id, &slug, &name, &private); err != nil {
 			return err
 		}
 		for _, ref := range refs[id] {
-			ref.Slug, ref.Name, ref.Exists = slug, name, true
+			ref.Slug, ref.Name, ref.Exists, ref.Personal = slug, name, true, private
 		}
 	}
 	if err := res.Err(); err != nil {

@@ -3,6 +3,8 @@
 hell functions"); the Go counterpart of web/scripts/check-size.mjs. Fails
 (exit 1), one line per problem, when:
 
+  - the public client pulls in portal internals, or the CLI pulls in the
+    server storage layer or PostgreSQL driver (including transitively);
   - a source file is longer than 600 lines, or a test file longer than 1,000;
   - a function's cyclomatic complexity is over 30 and it is not listed in
     scripts/go-complexity-allow.txt, or it is listed and has grown; or
@@ -56,6 +58,36 @@ def size_problems(files):
         if lines > limit:
             problems.append(f"{f}: {lines} lines (limit {limit})")
     return problems
+
+
+def client_dependency_problems(root_dir=ROOT):
+    # Exclude test imports. Contract tests intentionally compare generated server
+    # and client types, while the shipped client must stand alone.
+    yield from check_client_build(root_dir, os.environ)
+    # Match the cross-compiled binaries in github-release.sh.
+    for system in ("linux", "darwin", "windows"):
+        for arch in ("amd64", "arm64"):
+            env = dict(os.environ, GOOS=system, GOARCH=arch, CGO_ENABLED="0")
+            for problem in check_client_build(root_dir, env):
+                yield f"{system}/{arch}: {problem}"
+
+
+def check_client_build(root_dir, env):
+    roots = ["./pkg/ompclient", "./cmd/omp"]
+    output = subprocess.check_output(
+        [os.environ.get("GO", "go"), "list", "-f",
+         '{{.Module.Path}} {{.ImportPath}} {{join .Deps " "}}', *roots],
+        cwd=root_dir, env=env, text=True,
+    )
+    for line in output.splitlines():
+        module, package, *deps = line.split()
+        if package == module + "/pkg/ompclient":
+            forbidden = [module + "/internal"]
+        else:
+            forbidden = [module + "/internal/store", "github.com/jackc/pgx"]
+        for dep in deps:
+            if any(dep == root or dep.startswith(root + "/") for root in forbidden):
+                yield f"{package} depends on {dep}: keep server details behind the HTTP API"
 
 
 def measure():
@@ -115,6 +147,7 @@ def main():
     args = set(sys.argv[1:])
     problems = size_problems(go_files())
     if "--sizes-only" not in args:
+        problems.extend(client_dependency_problems())
         over = measure()
         if "--update" in args:
             write_allow(over)

@@ -785,6 +785,27 @@ func (e CapabilityRequirementOverrideMode) Valid() bool {
 	}
 }
 
+// Defines values for CatalogAccessAudience.
+const (
+	CatalogAccessAudienceEveryone CatalogAccessAudience = "everyone"
+	CatalogAccessAudienceManaged  CatalogAccessAudience = "managed"
+	CatalogAccessAudienceSelected CatalogAccessAudience = "selected"
+)
+
+// Valid indicates whether the value is a known member of the CatalogAccessAudience enum.
+func (e CatalogAccessAudience) Valid() bool {
+	switch e {
+	case CatalogAccessAudienceEveryone:
+		return true
+	case CatalogAccessAudienceManaged:
+		return true
+	case CatalogAccessAudienceSelected:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConnectRequestReason.
 const (
 	ConnectRequestReasonMissingScopes    ConnectRequestReason = "missing_scopes"
@@ -1093,6 +1114,7 @@ func (e GatewayOptionSource) Valid() bool {
 
 // Defines values for GatewayOwnerKind.
 const (
+	GatewayOwnerKindPersonal GatewayOwnerKind = "personal"
 	GatewayOwnerKindPlatform GatewayOwnerKind = "platform"
 	GatewayOwnerKindTeam     GatewayOwnerKind = "team"
 )
@@ -1100,6 +1122,8 @@ const (
 // Valid indicates whether the value is a known member of the GatewayOwnerKind enum.
 func (e GatewayOwnerKind) Valid() bool {
 	switch e {
+	case GatewayOwnerKindPersonal:
+		return true
 	case GatewayOwnerKindPlatform:
 		return true
 	case GatewayOwnerKindTeam:
@@ -1111,6 +1135,7 @@ func (e GatewayOwnerKind) Valid() bool {
 
 // Defines values for GatewayUnavailableReason.
 const (
+	GatewayUnavailableReasonCatalogPolicy             GatewayUnavailableReason = "catalog_policy"
 	GatewayUnavailableReasonChanged                   GatewayUnavailableReason = "changed"
 	GatewayUnavailableReasonCurationStale             GatewayUnavailableReason = "curation_stale"
 	GatewayUnavailableReasonGone                      GatewayUnavailableReason = "gone"
@@ -1125,6 +1150,8 @@ const (
 // Valid indicates whether the value is a known member of the GatewayUnavailableReason enum.
 func (e GatewayUnavailableReason) Valid() bool {
 	switch e {
+	case GatewayUnavailableReasonCatalogPolicy:
+		return true
 	case GatewayUnavailableReasonChanged:
 		return true
 	case GatewayUnavailableReasonCurationStale:
@@ -1244,6 +1271,7 @@ const (
 	LinkTargetTypeAutomationTokens         LinkTargetType = "automation_tokens"
 	LinkTargetTypeGateways                 LinkTargetType = "gateways"
 	LinkTargetTypeNotificationSettings     LinkTargetType = "notification_settings"
+	LinkTargetTypePersonalGateways         LinkTargetType = "personal_gateways"
 	LinkTargetTypeReviewQueue              LinkTargetType = "review_queue"
 	LinkTargetTypeServer                   LinkTargetType = "server"
 	LinkTargetTypeServers                  LinkTargetType = "servers"
@@ -1277,6 +1305,8 @@ func (e LinkTargetType) Valid() bool {
 	case LinkTargetTypeGateways:
 		return true
 	case LinkTargetTypeNotificationSettings:
+		return true
+	case LinkTargetTypePersonalGateways:
 		return true
 	case LinkTargetTypeReviewQueue:
 		return true
@@ -1705,16 +1735,19 @@ func (e MemberAddResultStatus) Valid() bool {
 
 // Defines values for MyGatewayAccess.
 const (
-	GroupGrant MyGatewayAccess = "group_grant"
-	TeamGrant  MyGatewayAccess = "team_grant"
-	TeamMember MyGatewayAccess = "team_member"
-	UserGrant  MyGatewayAccess = "user_grant"
+	GroupGrant    MyGatewayAccess = "group_grant"
+	PersonalOwner MyGatewayAccess = "personal_owner"
+	TeamGrant     MyGatewayAccess = "team_grant"
+	TeamMember    MyGatewayAccess = "team_member"
+	UserGrant     MyGatewayAccess = "user_grant"
 )
 
 // Valid indicates whether the value is a known member of the MyGatewayAccess enum.
 func (e MyGatewayAccess) Valid() bool {
 	switch e {
 	case GroupGrant:
+		return true
+	case PersonalOwner:
 		return true
 	case TeamGrant:
 		return true
@@ -2195,6 +2228,45 @@ func (e PersonSecretSetupStatus) Valid() bool {
 	case PersonSecretSetupStatusMissing:
 		return true
 	case PersonSecretSetupStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PersonalGatewaySettingsDefaultAudience.
+const (
+	PersonalGatewaySettingsDefaultAudienceEveryone PersonalGatewaySettingsDefaultAudience = "everyone"
+	PersonalGatewaySettingsDefaultAudienceManaged  PersonalGatewaySettingsDefaultAudience = "managed"
+)
+
+// Valid indicates whether the value is a known member of the PersonalGatewaySettingsDefaultAudience enum.
+func (e PersonalGatewaySettingsDefaultAudience) Valid() bool {
+	switch e {
+	case PersonalGatewaySettingsDefaultAudienceEveryone:
+		return true
+	case PersonalGatewaySettingsDefaultAudienceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PersonalModerationAction.
+const (
+	Delete  PersonalModerationAction = "delete"
+	Release PersonalModerationAction = "release"
+	Suspend PersonalModerationAction = "suspend"
+)
+
+// Valid indicates whether the value is a known member of the PersonalModerationAction enum.
+func (e PersonalModerationAction) Valid() bool {
+	switch e {
+	case Delete:
+		return true
+	case Release:
+		return true
+	case Suspend:
 		return true
 	default:
 		return false
@@ -4079,7 +4151,10 @@ type CallRef struct {
 	Exists bool               `json:"exists"`
 	Id     openapi_types.UUID `json:"id"`
 	Name   string             `json:"name"`
-	Slug   string             `json:"slug"`
+
+	// Personal True for an existing personal gateway without an admin management page.
+	Personal bool   `json:"personal,omitempty"`
+	Slug     string `json:"slug"`
 }
 
 // Capabilities defines model for Capabilities.
@@ -4200,6 +4275,30 @@ type CaptureSettingsUpdate struct {
 	Patterns []RedactionPattern `json:"patterns"`
 }
 
+// CatalogAccess defines model for CatalogAccess.
+type CatalogAccess struct {
+	// ApprovedSensitivity A server's label (default internal) and a gateway's ceiling (default restricted: no ceiling). A gateway serves no capability of a server above its ceiling (unavailable reason sensitivity_exceeds_gateway). Public < internal < confidential < restricted.
+	ApprovedSensitivity *Sensitivity          `json:"approvedSensitivity,omitempty"`
+	Audience            CatalogAccessAudience `json:"audience"`
+	GroupNames          []string              `json:"groupNames"`
+
+	// Inherited True when using sensitivity and platform defaults. Set false to approve an override.
+	Inherited bool  `json:"inherited"`
+	Personal  bool  `json:"personal"`
+	Platform  bool  `json:"platform"`
+	Revision  int64 `json:"revision"`
+
+	// Sensitivity A server's label (default internal) and a gateway's ceiling (default restricted: no ceiling). A gateway serves no capability of a server above its ceiling (unavailable reason sensitivity_exceeds_gateway). Public < internal < confidential < restricted.
+	Sensitivity Sensitivity          `json:"sensitivity"`
+	Team        bool                 `json:"team"`
+	TeamIds     []openapi_types.UUID `json:"teamIds"`
+	UserIds     []openapi_types.UUID `json:"userIds"`
+	Visible     bool                 `json:"visible"`
+}
+
+// CatalogAccessAudience defines model for CatalogAccess.Audience.
+type CatalogAccessAudience string
+
 // CatalogCapability defines model for CatalogCapability.
 type CatalogCapability struct {
 	Definition  map[string]interface{} `json:"definition"`
@@ -4244,7 +4343,10 @@ type CatalogServer struct {
 // CatalogServerDetail defines model for CatalogServerDetail.
 type CatalogServerDetail struct {
 	Capabilities []CatalogCapability `json:"capabilities"`
-	Server       CatalogServer       `json:"server"`
+
+	// PersonalEligible Current catalog policy allows this person to use the server in a personal gateway. Individual capabilities and gateways still have their own checks.
+	PersonalEligible *bool         `json:"personalEligible,omitempty"`
+	Server           CatalogServer `json:"server"`
 }
 
 // CatalogServerGovernance What anyone who can read the catalog sees of a server's governance (never its owner or on-call contact).
@@ -4596,7 +4698,7 @@ type Gateway struct {
 	// Enabled Turned off, the endpoint answers 404 to everyone. A team gateway of an archived team also answers 404, and its capabilities are unavailable (team_archived), until the team is unarchived
 	Enabled bool `json:"enabled"`
 
-	// GrantCount Platform gateways' grants (0 for team gateways)
+	// GrantCount Platform gateways' grants (0 for team and personal gateways)
 	GrantCount int64              `json:"grantCount"`
 	Id         openapi_types.UUID `json:"id"`
 
@@ -4616,7 +4718,8 @@ type Gateway struct {
 	// Slug Immutable; the gateway's endpoint is /mcp/{slug}
 	//
 	// Example: support-tools
-	Slug string `json:"slug"`
+	Slug             string  `json:"slug"`
+	SuspensionReason *string `json:"suspensionReason,omitempty"`
 
 	// TeamId Team gateways only
 	TeamId   *openapi_types.UUID `json:"teamId,omitempty"`
@@ -4733,7 +4836,7 @@ type GatewayCreate struct {
 	// RateLimitPerMinute Absent or null: inherit. 422 invalid_limit (details.reason above_ceiling) above the ceiling of gateway_per_minute.
 	RateLimitPerMinute *int64 `json:"rateLimitPerMinute,omitempty"`
 
-	// Slug Unique across the platform, immutable
+	// Slug Immutable. Personal slugs are unique per owner. Team and platform slugs are global.
 	Slug string `json:"slug"`
 }
 
@@ -4819,8 +4922,9 @@ type GatewayOwnerKind string
 
 // GatewayPage defines model for GatewayPage.
 type GatewayPage struct {
-	Items      []Gateway `json:"items"`
-	NextCursor *string   `json:"nextCursor,omitempty"`
+	Allowance  *PersonalGatewayAllowance `json:"allowance,omitempty"`
+	Items      []Gateway                 `json:"items"`
+	NextCursor *string                   `json:"nextCursor,omitempty"`
 }
 
 // GatewayToolConstraint Exactly one of fixed (including null) or allowed. Values must satisfy the original property schema. Recursively, numbers must be finite and exactly value-round-trippable through standard JSON binary64 parsing and serialization; integral numbers must be safe integers (absolute value at most 9007199254740991). Ordinary 0.1 and 1e-1 are accepted; high-precision fractions, overflow and underflow are rejected, never silently rounded. Numeric spellings are at most 256 bytes. Projection additionally enforces cumulative compilation, validation and exact-arithmetic work budgets; expensive unsupported schemas or policies are refused as a whole. These authoring limits do not globally restrict unconstrained runtime arguments.
@@ -4987,7 +5091,7 @@ type LimitSettingsUpdate struct {
 	Items []PlatformRateLimitSetting `json:"items"`
 }
 
-// LinkTarget Where the web app goes for an item (docs/admin-overview.md, Link targets). server: the server page (team page for members, Admin > Servers for platform staff); servers: the team's server list; review_queue: Admin > Publishing; gateways: Admin > Gateways (the team's Gateways when teamSlug is set); service_account / service_accounts: the team's service accounts; automation_tokens: Admin > Automation tokens; team_automation_tokens: the team's Settings > Automation tokens; auth_providers: Admin > Auth providers; usage: Admin > Usage; notification_settings: Admin > Notifications; team_notification_settings: the team's Settings > Notifications; service_connections: the team's Service accounts > Connections tab; account_connections: Account > Connections; account_api_keys: Account > API keys; approval: the private receipt page.
+// LinkTarget Where the web app goes for an item (docs/admin-overview.md, Link targets). server: the server page (team page for members, Admin > Servers for platform staff); servers: the team's server list; review_queue: Admin > Publishing; personal_gateways: My gateways > Personal gateways. gateways: Admin > Gateways (the team's Gateways when teamSlug is set); service_account / service_accounts: the team's service accounts; automation_tokens: Admin > Automation tokens; team_automation_tokens: the team's Settings > Automation tokens; auth_providers: Admin > Auth providers; usage: Admin > Usage; notification_settings: Admin > Notifications; team_notification_settings: the team's Settings > Notifications; service_connections: the team's Service accounts > Connections tab; account_connections: Account > Connections; account_api_keys: Account > API keys; approval: the private receipt page.
 type LinkTarget struct {
 	// Id The object's ID for singular types (server, service_account, approval)
 	Id *string `json:"id,omitempty"`
@@ -5334,7 +5438,7 @@ type McpServerCreate struct {
 	// SendIdentity Send the signed identity token with forwarded calls (McpServer.sendIdentity). Omit for the default (decision 64) true, except authMode none on a public host (or one that can't be resolved), where it is false; POST .../mcp-servers/identity-default tells which. An explicit value is always kept
 	SendIdentity *bool `json:"sendIdentity,omitempty"`
 
-	// Slug Unique across the platform, immutable
+	// Slug Immutable. Personal slugs are unique per owner. Team and platform slugs are global.
 	Slug           string `json:"slug"`
 	TimeoutSeconds *int32 `json:"timeoutSeconds,omitempty"`
 
@@ -6473,6 +6577,59 @@ type PersonSecretSetup struct {
 // PersonSecretSetupStatus missing when nobody was chosen, or the person is no longer an active editor of the team, or their key was revoked or is for another address
 type PersonSecretSetupStatus string
 
+// PersonalGatewayAllowance defines model for PersonalGatewayAllowance.
+type PersonalGatewayAllowance struct {
+	CreationEnabled bool  `json:"creationEnabled"`
+	PerUserLimit    int32 `json:"perUserLimit"`
+
+	// PersonalCeiling A server's label (default internal) and a gateway's ceiling (default restricted: no ceiling). A gateway serves no capability of a server above its ceiling (unavailable reason sensitivity_exceeds_gateway). Public < internal < confidential < restricted.
+	PersonalCeiling Sensitivity `json:"personalCeiling"`
+	Used            int64       `json:"used"`
+}
+
+// PersonalGatewaySettings defines model for PersonalGatewaySettings.
+type PersonalGatewaySettings struct {
+	CreationEnabled bool                                   `json:"creationEnabled"`
+	DefaultAudience PersonalGatewaySettingsDefaultAudience `json:"defaultAudience"`
+	Namespace       string                                 `json:"namespace"`
+	PerUserLimit    int32                                  `json:"perUserLimit"`
+
+	// PersonalCeiling A server's label (default internal) and a gateway's ceiling (default restricted: no ceiling). A gateway serves no capability of a server above its ceiling (unavailable reason sensitivity_exceeds_gateway). Public < internal < confidential < restricted.
+	PersonalCeiling Sensitivity `json:"personalCeiling"`
+	Revision        int64       `json:"revision"`
+}
+
+// PersonalGatewaySettingsDefaultAudience defines model for PersonalGatewaySettings.DefaultAudience.
+type PersonalGatewaySettingsDefaultAudience string
+
+// PersonalInspection defines model for PersonalInspection.
+type PersonalInspection struct {
+	Enabled          bool               `json:"enabled"`
+	Id               openapi_types.UUID `json:"id"`
+	Name             string             `json:"name"`
+	OwnerEmail       string             `json:"ownerEmail"`
+	OwnerId          openapi_types.UUID `json:"ownerId"`
+	Revision         int64              `json:"revision"`
+	Selections       []string           `json:"selections"`
+	Slug             string             `json:"slug"`
+	SuspensionReason *string            `json:"suspensionReason,omitempty"`
+}
+
+// PersonalInspectionPage defines model for PersonalInspectionPage.
+type PersonalInspectionPage struct {
+	Items      []PersonalInspection `json:"items"`
+	NextCursor *string              `json:"nextCursor,omitempty"`
+}
+
+// PersonalModeration defines model for PersonalModeration.
+type PersonalModeration struct {
+	Action PersonalModerationAction `json:"action"`
+	Reason string                   `json:"reason"`
+}
+
+// PersonalModerationAction defines model for PersonalModeration.Action.
+type PersonalModerationAction string
+
 // PlatformRateLimit defines model for PlatformRateLimit.
 type PlatformRateLimit struct {
 	// BuiltInDefault The default before any platform admin changed it
@@ -7597,7 +7754,7 @@ type UsageBucket struct {
 	Start   time.Time    `json:"start"`
 }
 
-// UsageGroupBy team: the gateway's team (platform gateways are one row with key platform). day and hour are UTC buckets; hour allows at most 7 days.
+// UsageGroupBy team: the gateway's team (platform and personal gateways share the historical key platform). day and hour are UTC buckets; hour allows at most 7 days.
 type UsageGroupBy string
 
 // UsageMetrics defines model for UsageMetrics.
@@ -7625,7 +7782,7 @@ type UsagePrincipalKind string
 type UsageReport struct {
 	From time.Time `json:"from"`
 
-	// GroupBy team: the gateway's team (platform gateways are one row with key platform). day and hour are UTC buckets; hour allows at most 7 days.
+	// GroupBy team: the gateway's team (platform and personal gateways share the historical key platform). day and hour are UTC buckets; hour allows at most 7 days.
 	GroupBy UsageGroupBy `json:"groupBy"`
 
 	// RolledUpTo Calls up to this time are included (the rollup runs every 5 minutes); null before the first rollup
@@ -7831,7 +7988,7 @@ type UsageCapabilityParam = openapi_types.UUID
 // UsageFromParam defines model for UsageFromParam.
 type UsageFromParam = time.Time
 
-// UsageGroupByParam team: the gateway's team (platform gateways are one row with key platform). day and hour are UTC buckets; hour allows at most 7 days.
+// UsageGroupByParam team: the gateway's team (platform and personal gateways share the historical key platform). day and hour are UTC buckets; hour allows at most 7 days.
 type UsageGroupByParam = UsageGroupBy
 
 // UsageMethodParam defines model for UsageMethodParam.
@@ -8093,7 +8250,9 @@ type AdminListGatewayOptionsParams struct {
 // AdminListGatewaysParams defines parameters for AdminListGateways.
 type AdminListGatewaysParams struct {
 	// Q Case-insensitive substring match
-	Q         *SearchParam      `form:"q,omitempty" json:"q,omitempty"`
+	Q *SearchParam `form:"q,omitempty" json:"q,omitempty"`
+
+	// OwnerKind Filter shared gateways by team or platform. Personal gateways are excluded.
 	OwnerKind *GatewayOwnerKind `form:"ownerKind,omitempty" json:"ownerKind,omitempty"`
 
 	// Team Team slug or ID (team gateways of that team)
@@ -8150,6 +8309,12 @@ type AdminListMcpCapabilitiesParams struct {
 	Kind *CapabilityKindParam `form:"kind,omitempty" json:"kind,omitempty"`
 }
 
+// AdminUpdateCatalogAccessParams defines parameters for AdminUpdateCatalogAccess.
+type AdminUpdateCatalogAccessParams struct {
+	// IfMatch The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412.
+	IfMatch IfMatchHeader `json:"If-Match"`
+}
+
 // AdminForceTransferMcpServerParams defines parameters for AdminForceTransferMcpServer.
 type AdminForceTransferMcpServerParams struct {
 	// IfMatch The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412.
@@ -8158,6 +8323,22 @@ type AdminForceTransferMcpServerParams struct {
 
 // AdminUpdateNotificationDestinationParams defines parameters for AdminUpdateNotificationDestination.
 type AdminUpdateNotificationDestinationParams struct {
+	// IfMatch The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412.
+	IfMatch IfMatchHeader `json:"If-Match"`
+}
+
+// AdminInspectPersonalGatewaysParams defines parameters for AdminInspectPersonalGateways.
+type AdminInspectPersonalGatewaysParams struct {
+	// Q Case-insensitive substring match
+	Q *SearchParam `form:"q,omitempty" json:"q,omitempty"`
+
+	// Cursor nextCursor from the previous page
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AdminModeratePersonalGatewayParams defines parameters for AdminModeratePersonalGateway.
+type AdminModeratePersonalGatewayParams struct {
 	// IfMatch The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412.
 	IfMatch IfMatchHeader `json:"If-Match"`
 }
@@ -8268,6 +8449,12 @@ type AdminUpdateNetworkSettingsParams struct {
 
 // AdminUpdateTrustedClientsParams defines parameters for AdminUpdateTrustedClients.
 type AdminUpdateTrustedClientsParams struct {
+	// IfMatch The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412.
+	IfMatch IfMatchHeader `json:"If-Match"`
+}
+
+// AdminUpdatePersonalGatewaySettingsParams defines parameters for AdminUpdatePersonalGatewaySettings.
+type AdminUpdatePersonalGatewaySettingsParams struct {
 	// IfMatch The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412.
 	IfMatch IfMatchHeader `json:"If-Match"`
 }
@@ -8442,6 +8629,42 @@ type ListMyNotificationsParams struct {
 	// Cursor nextCursor from the previous page
 	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPersonalGatewayOptionsParams defines parameters for ListPersonalGatewayOptions.
+type ListPersonalGatewayOptionsParams struct {
+	// Q Case-insensitive substring match
+	Q    *SearchParam            `form:"q,omitempty" json:"q,omitempty"`
+	Kind *GatewayOptionKindParam `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// Server Only this MCP server's capabilities (server ID)
+	Server *GatewayOptionServerParam `form:"server,omitempty" json:"server,omitempty"`
+
+	// Cursor nextCursor from the previous page
+	Cursor *CursorParam             `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *GatewayOptionLimitParam `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPersonalGatewaysParams defines parameters for ListPersonalGateways.
+type ListPersonalGatewaysParams struct {
+	// Q Case-insensitive substring match
+	Q *SearchParam `form:"q,omitempty" json:"q,omitempty"`
+
+	// Cursor nextCursor from the previous page
+	Cursor *CursorParam `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *LimitParam  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// UpdatePersonalGatewayParams defines parameters for UpdatePersonalGateway.
+type UpdatePersonalGatewayParams struct {
+	// IfMatch The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412.
+	IfMatch IfMatchHeader `json:"If-Match"`
+}
+
+// SetPersonalGatewayCapabilitiesParams defines parameters for SetPersonalGatewayCapabilities.
+type SetPersonalGatewayCapabilitiesParams struct {
+	// IfMatch The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412.
+	IfMatch IfMatchHeader `json:"If-Match"`
 }
 
 // GetOAuthConsentParams defines parameters for GetOAuthConsent.
@@ -8732,6 +8955,9 @@ type AdminAddGatewayGrantJSONRequestBody = GatewayGrantCreate
 // AdminApproveMcpCapabilityJSONRequestBody defines body for AdminApproveMcpCapability for application/json ContentType.
 type AdminApproveMcpCapabilityJSONRequestBody = McpCapabilityApproval
 
+// AdminUpdateCatalogAccessJSONRequestBody defines body for AdminUpdateCatalogAccess for application/json ContentType.
+type AdminUpdateCatalogAccessJSONRequestBody = CatalogAccess
+
 // AdminReviewMcpServerJSONRequestBody defines body for AdminReviewMcpServer for application/json ContentType.
 type AdminReviewMcpServerJSONRequestBody = McpPublishReview
 
@@ -8746,6 +8972,9 @@ type AdminUpdateNotificationDestinationJSONRequestBody = NotificationDestination
 
 // AdminRotateNotificationDestinationSecretJSONRequestBody defines body for AdminRotateNotificationDestinationSecret for application/json ContentType.
 type AdminRotateNotificationDestinationSecretJSONRequestBody = NotificationSecretRotate
+
+// AdminModeratePersonalGatewayJSONRequestBody defines body for AdminModeratePersonalGateway for application/json ContentType.
+type AdminModeratePersonalGatewayJSONRequestBody = PersonalModeration
 
 // AdminUpdateProvisioningJSONRequestBody defines body for AdminUpdateProvisioning for application/json ContentType.
 type AdminUpdateProvisioningJSONRequestBody = ProvisioningSettings
@@ -8794,6 +9023,9 @@ type AdminCheckNetworkUrlJSONRequestBody = NetworkCheckRequest
 
 // AdminUpdateTrustedClientsJSONRequestBody defines body for AdminUpdateTrustedClients for application/json ContentType.
 type AdminUpdateTrustedClientsJSONRequestBody = TrustedClientsUpdate
+
+// AdminUpdatePersonalGatewaySettingsJSONRequestBody defines body for AdminUpdatePersonalGatewaySettings for application/json ContentType.
+type AdminUpdatePersonalGatewaySettingsJSONRequestBody = PersonalGatewaySettings
 
 // AdminUpdatePublishingSettingsJSONRequestBody defines body for AdminUpdatePublishingSettings for application/json ContentType.
 type AdminUpdatePublishingSettingsJSONRequestBody = PublishingSettingsUpdate
@@ -8848,6 +9080,15 @@ type AllowConnectionServerJSONRequestBody = AllowServerRequest
 
 // UpdateMyNotificationPreferencesJSONRequestBody defines body for UpdateMyNotificationPreferences for application/json ContentType.
 type UpdateMyNotificationPreferencesJSONRequestBody = NotificationPreferencesUpdate
+
+// CreatePersonalGatewayJSONRequestBody defines body for CreatePersonalGateway for application/json ContentType.
+type CreatePersonalGatewayJSONRequestBody = GatewayCreate
+
+// UpdatePersonalGatewayJSONRequestBody defines body for UpdatePersonalGateway for application/json ContentType.
+type UpdatePersonalGatewayJSONRequestBody = GatewayUpdate
+
+// SetPersonalGatewayCapabilitiesJSONRequestBody defines body for SetPersonalGatewayCapabilities for application/json ContentType.
+type SetPersonalGatewayCapabilitiesJSONRequestBody = GatewayCapabilitiesUpdate
 
 // SetMyServerSecretJSONRequestBody defines body for SetMyServerSecret for application/json ContentType.
 type SetMyServerSecretJSONRequestBody = SetServerSecret

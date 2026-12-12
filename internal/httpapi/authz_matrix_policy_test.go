@@ -342,6 +342,20 @@ var matrixPolicies = map[string]policy{
 		rev := c.e.exec(`SELECT revision::text FROM mcp_servers WHERE id = $1`, srv)
 		return post("/v1/admin/mcp-servers/"+srv+"/transfer", map[string]any{"toTeam": c.e.spareTeam}).h(map[string]string{"If-Match": `"` + rev + `"`})
 	}},
+	"adminGetPersonalGatewaySettings": {own: platform, build: func(*mctx) request { return get("/v1/admin/settings/personal-gateways") }},
+	"adminUpdatePersonalGatewaySettings": {own: padmin, build: func(c *mctx) request {
+		rev := c.e.exec("SELECT revision::text FROM catalog_settings")
+		return request{method: "PUT", path: "/v1/admin/settings/personal-gateways", body: map[string]any{"creationEnabled": true, "perUserLimit": 100, "namespace": "p", "defaultAudience": "everyone", "personalCeiling": "restricted", "revision": 1}, headers: map[string]string{"If-Match": `"` + rev + `"`}}
+	}},
+	"adminGetCatalogAccess": {own: platform, build: func(c *mctx) request { return get("/v1/admin/mcp-servers/" + c.e.b.server + "/catalog-access") }},
+	"adminUpdateCatalogAccess": {own: padmin, build: func(c *mctx) request {
+		return request{method: "PUT", path: "/v1/admin/mcp-servers/" + c.server("published") + "/catalog-access", body: map[string]any{"inherited": true, "sensitivity": "internal", "revision": 1}, headers: rev1}
+	}},
+	"adminInspectPersonalGateways": {own: padmin, build: func(*mctx) request { return get("/v1/admin/personal-gateways") }},
+	"adminModeratePersonalGateway": {own: padmin, build: func(c *mctx) request {
+		path := c.personalPath()
+		return request{method: "PUT", path: "/v1/admin/personal-gateways/" + path[len("/v1/me/personal-gateways/"):] + "/moderation", headers: rev1, body: map[string]any{"action": "suspend", "reason": "policy review"}}
+	}},
 	"adminGetGovernanceSettings": {own: platform, build: func(*mctx) request { return get("/v1/admin/settings/governance") }},
 	"adminUpdateGovernanceSettings": {own: padmin, build: func(c *mctx) request {
 		rev := c.e.exec(`SELECT governance_revision::text FROM platform_settings`)
@@ -420,6 +434,18 @@ var matrixPolicies = map[string]policy{
 
 	// The caller's gateways (the fixture platform gateway is granted to
 	// every matrix caller) and API keys.
+	"listPersonalGateways":       {own: signedIn, build: func(*mctx) request { return get("/v1/me/personal-gateways") }},
+	"listPersonalGatewayOptions": {own: signedIn, build: func(*mctx) request { return get("/v1/me/personal-gateway-options") }},
+	"createPersonalGateway": {own: signedIn, build: func(c *mctx) request {
+		return post("/v1/me/personal-gateways", map[string]any{"slug": fmt.Sprintf("personal-%d", c.e.next()), "name": "Personal"})
+	}},
+	"getPersonalGateway":              {own: signedIn, build: func(c *mctx) request { return get(c.personalPath()) }},
+	"updatePersonalGateway":           {own: signedIn, build: func(c *mctx) request { return patch(c.personalPath(), map[string]any{"name": "Changed"}).h(rev1) }},
+	"deletePersonalGateway":           {own: signedIn, build: func(c *mctx) request { return del(c.personalPath()) }},
+	"listPersonalGatewayCapabilities": {own: signedIn, build: func(c *mctx) request { return get(c.personalPath() + "/capabilities") }},
+	"setPersonalGatewayCapabilities": {own: signedIn, build: func(c *mctx) request {
+		return request{method: "PUT", path: c.personalPath() + "/capabilities", body: map[string]any{"items": []any{}}, headers: rev1}
+	}},
 	"listMyGateways": {own: signedIn, build: func(*mctx) request { return get("/v1/me/gateways") }},
 	"getMyGateway":   {own: signedIn, build: func(c *mctx) request { return get("/v1/me/gateways/" + c.e.platformGateway) }},
 	"listMyApiKeys":  {own: signedIn, build: func(*mctx) request { return get("/v1/me/api-keys") }},

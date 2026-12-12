@@ -34,6 +34,7 @@ describe("link targets", () => {
       [{ type: "approval", id: "receipt1" }, "/approvals/receipt1"],
       [{ type: "access_request", id: "access1" }, "/access-requests/access1"],
       [{ type: "access_requests" }, "/access-requests"],
+      [{ type: "personal_gateways" }, "/gateways/personal"],
       [{ type: "gateways" }, "/admin/gateways"],
       [{ type: "service_account", id: "sa1", teamSlug: t }, `/teams/${t}/service-accounts/sa1`],
       [{ type: "service_accounts", teamSlug: t }, `/teams/${t}/service-accounts`],

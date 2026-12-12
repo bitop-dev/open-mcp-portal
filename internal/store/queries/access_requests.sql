@@ -56,7 +56,17 @@ UPDATE access_requests SET status = @status, decided_by = sqlc.narg(decided_by),
 WHERE id = @id AND status = 'pending' RETURNING *;
 
 -- name: ListAccessRequests :many
-SELECT ar.* FROM access_requests ar JOIN users actor ON actor.id = @actor_id AND actor.status = 'active'
+SELECT sqlc.embed(ar), g.name AS gateway_name, requester.display_name AS requester_name,
+    coalesce(t.name, '')::text AS team_name,
+    (@review::bool AND ar.status = 'pending' AND g.owner_kind = 'platform'
+        AND g.enabled AND g.access_requests_enabled AND requester.status = 'active'
+        AND (ar.team_id IS NULL OR (t.status = 'active' AND EXISTS (
+            SELECT 1 FROM team_members m WHERE m.team_id = ar.team_id
+            AND m.user_id = ar.requester_user_id AND m.role IN ('owner', 'admin')))))::bool AS can_decide
+FROM access_requests ar JOIN users actor ON actor.id = @actor_id AND actor.status = 'active'
+JOIN gateways g ON g.id = ar.gateway_id
+JOIN users requester ON requester.id = ar.requester_user_id
+LEFT JOIN teams t ON t.id = ar.team_id
 WHERE ((NOT @review::bool AND ar.requester_user_id = actor.id)
     OR (@review::bool AND ar.requester_user_id <> actor.id AND (actor.platform_role = 'platform_admin'
         OR EXISTS (SELECT 1 FROM gateway_stewards gs WHERE gs.gateway_id = ar.gateway_id AND gs.user_id = actor.id))))

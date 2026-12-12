@@ -57,6 +57,10 @@ DELETE FROM approval_rules WHERE id = $1 AND revision = $2;
 -- name: ListApprovalRuleApprovers :many
 SELECT * FROM approval_rule_approvers WHERE rule_id = $1 ORDER BY kind, user_id, group_name;
 
+-- name: ListApproversForRules :many
+SELECT * FROM approval_rule_approvers WHERE rule_id = ANY(@rule_ids::uuid[])
+ORDER BY rule_id, kind, user_id, group_name;
+
 -- name: InsertApprovalRuleApprover :exec
 INSERT INTO approval_rule_approvers(rule_id,kind,user_id,group_name) VALUES ($1,$2,$3,$4);
 

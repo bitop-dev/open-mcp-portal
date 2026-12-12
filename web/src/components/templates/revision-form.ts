@@ -103,13 +103,14 @@ export function rebase<T extends object>(base: T, mine: T, theirs: T): T {
   return out;
 }
 
-type Theirs<T> = { values: T; revision: number };
+type Revision = number | string;
+type Theirs<T> = { values: T; revision: Revision };
 
 /** The form, what its edits started from, and an unresolved change made elsewhere. */
 export type RevisionState<T> = {
   form: T;
   base: T;
-  revision: number | undefined;
+  revision: Revision | undefined;
   theirs: Theirs<T> | null;
   /** The form when its last save started, until that save lands (a new revision) or fails. */
   submitted: T | null;
@@ -119,7 +120,7 @@ export type RevisionState<T> = {
   waiting: boolean;
 };
 
-export function initialRevisionState<T>(saved: T, revision: number | undefined): RevisionState<T> {
+export function initialRevisionState<T>(saved: T, revision: Revision | undefined): RevisionState<T> {
   return { form: saved, base: saved, revision, theirs: null, submitted: null, saving: false, waiting: false };
 }
 
@@ -128,7 +129,7 @@ export function initialRevisionState<T>(saved: T, revision: number | undefined):
  * person's own save landing, a quiet update of an untouched form, or a
  * change made elsewhere that the person decides about.
  */
-export function reconcile<T extends object>(s: RevisionState<T>, saved: T, revision: number | undefined): RevisionState<T> {
+export function reconcile<T extends object>(s: RevisionState<T>, saved: T, revision: Revision | undefined): RevisionState<T> {
   if (s.saving) return s;
   if (revision === undefined || revision === s.revision || revision === s.theirs?.revision) {
     // Same revision: an untouched form follows the loaded values (they can differ while a first load settles).
@@ -171,7 +172,7 @@ export type RevisionControl = {
   discardMine: () => void;
 };
 
-export function useRevisionForm<T extends object>(saved: T, revision: number | undefined, opts: RevisionOptions<T> = {}) {
+export function useRevisionForm<T extends object>(saved: T, revision: Revision | undefined, opts: RevisionOptions<T> = {}) {
   const [stored, setState] = useState(() => initialRevisionState(saved, revision));
   // Reconciled while rendering (not in an effect), so the page never renders the new data with the old form.
   const savedKey = JSON.stringify(saved);

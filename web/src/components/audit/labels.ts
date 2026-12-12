@@ -61,6 +61,10 @@ const actionLabels: Record<string, string> = {
   "settings.audit_consumer_update": "Changed audit pull consumers",
   "gateway.create": "Created gateway",
   "gateway.update": "Changed gateway",
+  "catalog.access": "Changed catalog access",
+  "catalog.settings": "Changed personal gateway settings",
+  "gateway.suspend": "Suspended personal gateway",
+  "gateway.release": "Lifted personal gateway suspension",
   "gateway.delete": "Deleted gateway",
   "gateway.capabilities_set": "Changed gateway capabilities",
   "gateway.access_settings_update": "Changed gateway access settings",
@@ -243,6 +247,7 @@ export function actionLabel(action: string, entry?: Partial<Pick<AuditEntry, "af
  * Action groups for the filter; `platform` groups are only offered in the platform log. Later phases add theirs.
  */
 export const actionGroups: { prefix: string; label: string; platform?: boolean }[] = [
+  { prefix: "catalog.", label: "Catalog access", platform: true },
   { prefix: "team.", label: "Team and members" },
   { prefix: "mcp_server.", label: "MCP servers" },
   { prefix: "mcp_capability.", label: "Capability approvals" },

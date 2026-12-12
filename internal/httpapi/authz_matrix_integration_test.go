@@ -626,3 +626,13 @@ func TestAuthorizationMatrix(t *testing.T) {
 		})
 	}
 }
+
+func (c *mctx) personalPath() string {
+	owner := c.e.spareUser
+	if c.allowed {
+		owner = c.e.userIDs[c.who]
+	}
+	id := c.e.exec(`INSERT INTO gateways (slug, name, owner_kind, owner_user_id)
+		VALUES ($1, 'Personal', 'personal', $2) RETURNING id::text`, fmt.Sprintf("personal-%d", c.e.next()), owner)
+	return "/v1/me/personal-gateways/" + id
+}

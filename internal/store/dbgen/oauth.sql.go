@@ -451,7 +451,7 @@ func (q *Queries) InsertOAuthToken(ctx context.Context, arg InsertOAuthTokenPara
 }
 
 const listUserOAuthGrants = `-- name: ListUserOAuthGrants :many
-SELECT gr.id, gr.user_id, gr.gateway_id, gr.client_id, gr.client_kind, gr.client_name, gr.client_uri, gr.logo_uri, gr.resource, gr.created_at, gr.last_used_at, gr.revoked_at, gr.revoked_reason, gr.authorized_at, gr.tool_scope, g.slug AS gateway_slug, g.name AS gateway_name
+SELECT gr.id, gr.user_id, gr.gateway_id, gr.client_id, gr.client_kind, gr.client_name, gr.client_uri, gr.logo_uri, gr.resource, gr.created_at, gr.last_used_at, gr.revoked_at, gr.revoked_reason, gr.authorized_at, gr.tool_scope, g.slug AS gateway_slug, g.name AS gateway_name, (g.owner_user_id IS NOT NULL)::bool AS gateway_personal
 FROM oauth_grants gr
 JOIN gateways g ON g.id = gr.gateway_id
 WHERE gr.user_id = $1 AND gr.revoked_at IS NULL
@@ -459,9 +459,10 @@ ORDER BY gr.created_at DESC, gr.id DESC
 `
 
 type ListUserOAuthGrantsRow struct {
-	OauthGrant  OauthGrant
-	GatewaySlug string
-	GatewayName string
+	OauthGrant      OauthGrant
+	GatewaySlug     string
+	GatewayName     string
+	GatewayPersonal bool
 }
 
 // A person's active grants, newest first, with each gateway.
@@ -492,6 +493,7 @@ func (q *Queries) ListUserOAuthGrants(ctx context.Context, userID uuid.UUID) ([]
 			&i.OauthGrant.ToolScope,
 			&i.GatewaySlug,
 			&i.GatewayName,
+			&i.GatewayPersonal,
 		); err != nil {
 			return nil, err
 		}

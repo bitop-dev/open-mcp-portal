@@ -17,7 +17,7 @@ import { Field } from "@/components/ui/field/field";
 import { Input, Textarea } from "@/components/ui/input/input";
 import { Switch } from "@/components/ui/switch/switch";
 import { toast } from "@/components/ui/toast/toast";
-import { type Gateway, whatIsAGateway, whatIsAPlatformGateway } from "./labels";
+import { type Gateway, whatIsAGateway, whatIsAPersonalGateway, whatIsAPlatformGateway } from "./labels";
 import { type GatewayScope, storeGateway } from "./scope";
 
 const slugProblem = (slug: string) =>
@@ -40,7 +40,7 @@ export function CreateGatewayForm({ scope, onClose }: { scope: GatewayScope; onC
       const body = { slug, name: name.trim(), description: description.trim() || undefined, enabled, capturePayloads: false };
       return scope.kind === "team"
         ? unwrap(await api.POST("/v1/teams/{team}/gateways", { params: { path: { team: scope.team } }, body }))
-        : unwrap(await api.POST("/v1/admin/gateways", { body }));
+        : unwrap(await api.POST(scope.kind === "personal" ? "/v1/me/personal-gateways" : "/v1/admin/gateways", { body }));
     },
     onSuccess: (g) => {
       storeGateway(qc, g);
@@ -53,7 +53,7 @@ export function CreateGatewayForm({ scope, onClose }: { scope: GatewayScope; onC
     if (!created) return;
     const search = { tab: "capabilities" as const };
     if (scope.kind === "team") void navigate({ to: "/teams/$team/gateways/$gatewayId", params: { team: scope.team, gatewayId: created.id }, search, replace: true });
-    else void navigate({ to: "/admin/gateways/$gatewayId", params: { gatewayId: created.id }, search, replace: true });
+    else void navigate({ to: scope.kind === "personal" ? "/gateways/personal/$gatewayId" : "/admin/gateways/$gatewayId", params: { gatewayId: created.id }, search, replace: true });
   }, [created, navigate, scope]);
 
   const taken = create.error instanceof ApiError && create.error.code === "slug_taken";
@@ -68,11 +68,12 @@ export function CreateGatewayForm({ scope, onClose }: { scope: GatewayScope; onC
     create.mutate();
   };
   const platform = scope.kind === "admin";
+  const title = platform ? "Create platform gateway" : scope.kind === "personal" ? "Create personal gateway" : "Create gateway";
   return (
     <FormPage
-      label={platform ? "Create platform gateway" : "Create gateway"}
-      title={platform ? "Create platform gateway" : "Create gateway"}
-      description={platform ? whatIsAPlatformGateway : whatIsAGateway}
+      label={title}
+      title={title}
+      description={platform ? whatIsAPlatformGateway : scope.kind === "personal" ? whatIsAPersonalGateway : whatIsAGateway}
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Create gateway"
@@ -91,7 +92,8 @@ export function CreateGatewayForm({ scope, onClose }: { scope: GatewayScope; onC
             }}
           />
         </Field>
-        <Field label="Slug" description="Can't be changed later: the endpoint is /mcp/slug. Unique across the platform." error={slugError}>
+        <Field label="Slug" description={scope.kind === "personal" ? "This permanent slug is unique to your account."
+          : "Can't be changed later: the endpoint is /mcp/slug. Unique across the platform."} error={slugError}>
           <Input
             spellCheck={false}
             autoComplete="off"
@@ -104,7 +106,7 @@ export function CreateGatewayForm({ scope, onClose }: { scope: GatewayScope; onC
             }}
           />
         </Field>
-        <Field label="Description" labelHint="Optional" description="What the gateway is for. People see it under My gateways." className={m.wide}>
+        <Field label="Description" labelHint="Optional" description={scope.kind === "personal" ? "A reminder of what you use this gateway for." : "What the gateway is for. People see it under My gateways."} className={m.wide}>
           <Textarea maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <div className={m.wide}>

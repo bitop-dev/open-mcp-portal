@@ -14,7 +14,7 @@ import { TokenKindBadge } from "@/components/audit/actor";
 import { actionLabel, areaOptions, targetTypeLabel, targetTypeLabels } from "@/components/audit/labels";
 import { actedVia, actorName, personFilter, systemPersonOption, tokenPersonOption } from "@/components/audit/actors";
 import { AuditTarget } from "@/components/audit/target";
-import { ListPage, timeColumn, useListFilters } from "@/components/templates/list-page";
+import { remoteSelect, ListPage, timeColumn, useListFilters } from "@/components/templates/list-page";
 import { useRecordParam } from "@/components/templates/record-page";
 import { CellText, type DataTableColumn } from "@/components/ui/data-table/data-table";
 import type { Facet } from "@/components/ui/filter-bar/filter-bar";
@@ -44,7 +44,7 @@ function useFacets(): Facet<Entry>[] {
         .sort((a, b) => a[1].localeCompare(b[1]))
         .map(([value, label]) => ({ value, label })),
     },
-    { id: "person", label: "Person", type: "select", placeholder: "Anyone", options: [systemPersonOption, tokenPersonOption, ...people] },
+    remoteSelect("person", "Person", "Anyone", [systemPersonOption, tokenPersonOption, ...people]),
     dateFacet<Entry>(),
   ];
 }

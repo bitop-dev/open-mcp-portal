@@ -229,3 +229,12 @@ func acquireMigrationLock(ctx context.Context, conn *pgx.Conn) error {
 		}
 	}
 }
+
+// ReadSnapshot keeps a page, its related rows and its total consistent while
+// other transactions are updating them. The callback must use only q for reads.
+func ReadSnapshot(ctx context.Context, pool *pgxpool.Pool, fn func(q *dbgen.Queries) error) error {
+	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	return pgx.BeginTxFunc(ctx, pool, opts, func(tx pgx.Tx) error {
+		return fn(dbgen.New(tx))
+	})
+}

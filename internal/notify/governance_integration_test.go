@@ -373,3 +373,29 @@ func TestGovernanceLoopIsBounded(t *testing.T) {
 }
 
 func dbRow(event string) dbgen.NotificationEvent { return dbgen.NotificationEvent{Event: event} }
+
+func TestPersonalGatewayGovernanceRecipients(t *testing.T) {
+	g := newGovLoop(t)
+	srv := g.withTool(g.server(g.tm, "published"))
+	g.run(`UPDATE mcp_servers SET lifecycle = 'deprecated', deprecated_at = now(), sunset_at = $2 WHERE id = $1`, srv, g.clock.now().Add(5*24*time.Hour))
+	create := func(slug string) uuid.UUID {
+		id := uuid.MustParse(g.exec(`INSERT INTO gateways (slug, name, owner_kind, owner_user_id)
+			VALUES ($1, 'Personal', 'personal', $2) RETURNING id::text`, slug, g.uMember))
+		g.run(`INSERT INTO gateway_capabilities (gateway_id, capability_id) VALUES ($1, (SELECT id FROM mcp_capabilities WHERE server_id = $2))`, id, srv)
+		return id
+	}
+	create("personal")
+	deleted := create("removed")
+	g.govern(g.r1)
+	g.govern(g.r2)
+	g.run(`DELETE FROM gateways WHERE id = $1`, deleted)
+	g.fanOutAll()
+	for _, event := range []string{ServerDeprecated, ServerSunsetSoon} {
+		for _, user := range []uuid.UUID{g.uMember, g.uAdmin, g.platform} {
+			n := g.count(`SELECT count(*) FROM notification_inbox WHERE user_id = $1 AND event = $2`, user, event)
+			if user == g.uMember && n != 1 || user != g.uMember && n != 0 {
+				t.Fatalf("%s recipient %s received %d", event, user, n)
+			}
+		}
+	}
+}

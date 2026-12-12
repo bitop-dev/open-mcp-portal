@@ -222,6 +222,17 @@ describe("Admin → a team gateway", () => {
 });
 
 describe("Admin → Calls", () => {
+  it("shows a personal gateway without linking to inaccessible admin settings", async () => {
+    const call = mcpCall();
+    mockApi(routes("platform_admin", platformGateway(), {
+      "GET /v1/admin/calls": () => page([{ ...call, gateway: { ...call.gateway, name: "Private research", personal: true } }]),
+    }));
+    renderApp("/admin/calls");
+    const table = await screen.findByRole("table", { name: "Calls" });
+    expect(await within(table).findByText("Private research")).toBeInTheDocument();
+    expect(within(table).queryByRole("link", { name: "Private research" })).toBeNull();
+  });
+
   it("says in words why calls were refused or failed, never the raw class", async () => {
     mockApi(
       routes("platform_admin", platformGateway(), {

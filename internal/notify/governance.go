@@ -26,7 +26,7 @@ import (
 // Audiences are resolved from live roles at fan-out and again when an email is
 // sent: a server's notices go to its team's owners and admins and its named
 // owner (while an active editor or above); a gateway's notices go to that
-// gateway's team owners and admins, or to platform admins for a platform
+// gateway's personal owner, team owners and admins, or platform admins for a platform
 // gateway. A gateway's notice names the server (published, so already in the
 // catalog, or of the gateway's own team) and that gateway, and nothing of the
 // server's team beyond what the catalog shows.
@@ -37,9 +37,17 @@ func isGovernanceEvent(event string) bool {
 
 // Subject types of governance events.
 const (
-	subjectServer  = "mcp_server"
-	subjectGateway = "gateway"
+	subjectServer          = "mcp_server"
+	subjectGateway         = "gateway"
+	subjectPersonalGateway = "personal_gateway"
 )
+
+func gatewayAudience(ev *Event, g dbgen.Gateway) {
+	ev.TeamID, ev.SubjectType, ev.SubjectID = g.TeamID.UUID, subjectGateway, g.ID.String()
+	if g.OwnerKind == "personal" {
+		ev.SubjectType, ev.Recipient = subjectPersonalGateway, g.OwnerUserID.UUID
+	}
+}
 
 func gatewayRef(g dbgen.Gateway) apitypes.NotificationGatewayRef {
 	return apitypes.NotificationGatewayRef{Id: g.ID, Slug: g.Slug, Name: clip(g.Name, 100)}
@@ -123,7 +131,7 @@ func (s *Service) SunsetSoon(ctx context.Context, q *dbgen.Queries, sv dbgen.Mcp
 		d.Gateway = &ref
 		d.Replacement = replacementRef(ctx, q, sv, gateway.TeamID)
 		gw = uuid.NullUUID{UUID: gateway.ID, Valid: true}
-		ev.TeamID, ev.SubjectType, ev.SubjectID = gateway.TeamID.UUID, subjectGateway, gateway.ID.String()
+		gatewayAudience(&ev, *gateway)
 		ev.DedupKey = fmt.Sprintf("server.sunset_soon:%s:%s:%d", sv.ID, gateway.ID, sunset.UnixMicro())
 	}
 	ev.Data = d
@@ -144,14 +152,14 @@ func (s *Service) Deprecated(ctx context.Context, q *dbgen.Queries, sv dbgen.Mcp
 		t := sv.SunsetAt.UTC()
 		d.SunsetAt = &t
 	}
-	return s.told(ctx, q, "deprecated", sv.ID, uuid.NullUUID{UUID: gateway.ID, Valid: true}, since, Event{Type: ServerDeprecated,
-		DedupKey: fmt.Sprintf("server.deprecated:%s:%s:%d", sv.ID, gateway.ID, since.UnixMicro()), TeamID: gateway.TeamID.UUID,
-		SubjectType: subjectGateway, SubjectID: gateway.ID.String(), Data: d})
+	ev := Event{Type: ServerDeprecated, DedupKey: fmt.Sprintf("server.deprecated:%s:%s:%d", sv.ID, gateway.ID, since.UnixMicro()), Data: d}
+	gatewayAudience(&ev, gateway)
+	return s.told(ctx, q, "deprecated", sv.ID, uuid.NullUUID{UUID: gateway.ID, Valid: true}, since, ev)
 }
 
 // ServerDeprecated runs in the transaction that deprecates a server: the owners
-// of every enabled gateway that selects it are told at once. (A gateway that
-// selects it later is told by the governance loop.)
+// of enabled shared gateways are told at once. Personal gateways and later
+// selections are handled in bounded batches by the governance loop.
 func (s *Service) ServerDeprecated(ctx context.Context, q *dbgen.Queries, serverID uuid.UUID) {
 	sv, err := q.GetMCPServer(ctx, serverID)
 	if err != nil || sv.Lifecycle == "active" || sv.DeprecatedAt == nil {
@@ -205,6 +213,20 @@ func (s *Service) governanceRecipients(ctx context.Context, q *dbgen.Queries, ev
 			}
 		}
 		out = append(out, recipient{ID: o.ID, Email: o.Email, DisplayName: o.DisplayName, Verified: o.EmailVerified})
+	case subjectPersonalGateway:
+		id, err := uuid.Parse(ev.SubjectID)
+		if err != nil || !ev.RecipientUserID.Valid {
+			return nil, nil
+		}
+		g, err := q.GetPersonalGateway(ctx, dbgen.GetPersonalGatewayParams{ID: id, OwnerUserID: ev.RecipientUserID})
+		if err != nil || !g.Enabled {
+			return nil, ignoreNoRows(err)
+		}
+		r, err := q.GetActiveRecipient(ctx, ev.RecipientUserID.UUID)
+		if err != nil {
+			return nil, ignoreNoRows(err)
+		}
+		return []recipient{{ID: r.ID, Email: r.Email, DisplayName: r.DisplayName, Verified: r.EmailVerified}}, nil
 	case subjectGateway:
 		if ev.TeamID.Valid {
 			rows, err := q.ListTeamRecipients(ctx, dbgen.ListTeamRecipientsParams{TeamID: ev.TeamID.UUID, Roles: adminsUp})
@@ -271,6 +293,9 @@ func composeGovernance(ev dbgen.NotificationEvent, slug string) (Message, bool) 
 		}
 	default:
 		return m, false
+	}
+	if ev.SubjectType == subjectPersonalGateway {
+		m.Link = &Link{Type: LinkPersonalGateways}
 	}
 	return m, true
 }
