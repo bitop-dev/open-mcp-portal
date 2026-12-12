@@ -230,3 +230,9 @@
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: var(--space-4);
 }
+
+@media (min-width: 60rem) {
+  .identity.identity {
+    min-width: 7rem;
+  }
+}

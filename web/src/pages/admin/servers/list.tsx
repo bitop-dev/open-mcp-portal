@@ -8,7 +8,7 @@
  */
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Server } from "lucide-react";
+import { ChevronDown, Plus, Server } from "lucide-react";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { adminAuthProvidersKey, adminServersKey, adminTeamOptionsQuery, pendingReviewsQuery } from "@/api/queries";
 import { type McpServer, publishStateLabels } from "@/components/servers/labels";
@@ -18,22 +18,13 @@ import { Alert } from "@/components/ui/alert/alert";
 import { Menu, MenuGroup, MenuLinkItem } from "@/components/ui/menu/menu";
 import { useCurrentUser } from "@/session";
 import { Button } from "@/components/ui/button/button";
+import { authenticationFilter } from "@/components/servers/search-filters";
 import type { Facet } from "@/components/ui/filter-bar/filter-bar";
 import { plural } from "@/lib/format";
 import { terms } from "@/lib/terms";
 import { one, useDebounced, useIsPlatformAdmin } from "../hooks";
 
 type PublishState = Schemas["PublishState"];
-type AuthMode = Schemas["McpServerAuthMode"];
-
-const authModeOptions: { value: AuthMode; label: string }[] = [
-  { value: "oauth", label: "OAuth sign-in" },
-  { value: "static_header", label: "Static credential" },
-  { value: "person_secret", label: "Own key per person" },
-  { value: "machine_oauth", label: "Portal's OAuth client" },
-  { value: "none", label: "None" },
-];
-
 function useTeamOptions() {
   return useQuery({ ...adminTeamOptionsQuery(), select: (p) => p.items.map((t) => ({ value: t.team.slug, label: t.team.name })) });
 }
@@ -51,7 +42,7 @@ function RegisterServer() {
   const me = useCurrentUser();
   const teams = me.teams.filter((t) => t.status === "active" && t.role !== "member");
   return (
-    <Menu align="end" trigger={<Button>Add MCP server</Button>}>
+    <Menu align="end" trigger={<Button><Plus aria-hidden /> Add MCP server <ChevronDown aria-hidden /></Button>}>
       <MenuGroup label={teams.length ? "Choose an owning team" : "You need an active team where you are an editor, admin or owner."}>
         {teams.map((t) => (
           <MenuLinkItem key={t.id} render={<Link to="/teams/$team/servers" params={{ team: t.slug }} search={{ form: "new" }} />}>
@@ -80,7 +71,7 @@ export function AdminServersPage() {
     { id: "changes", label: "Changes", type: "toggle", allLabel: "Any", options: [{ value: "true", label: "Waiting for approval" }] },
     remoteSelect("team", "Team", "Any team", teams.data ?? []),
     remoteSelect("provider", "Auth provider", "Any or none", providers.data ?? []),
-    { id: "authMode", label: "Authentication", type: "toggle", allLabel: "Any", options: authModeOptions },
+    authenticationFilter,
   ];
   const { values, setValues, query } = useListFilters(facets);
   const q = useDebounced(query.trim());
@@ -88,7 +79,7 @@ export function AdminServersPage() {
   const changes = one(values, "changes") === "true";
   const team = one(values, "team");
   const provider = one(values, "provider");
-  const authMode = one(values, "authMode") as AuthMode | "";
+  const authMode = one(values, "authMode") as Schemas["McpServerAuthMode"] | "";
   const servers = useInfiniteQuery({
     queryKey: [...adminServersKey, "list", q, publishState, changes, team, provider, authMode],
     queryFn: async ({ pageParam }) =>
@@ -122,8 +113,8 @@ export function AdminServersPage() {
       primaryAction={isAdmin && <RegisterServer />}
       description={
         isAdmin
-          ? "Every team's MCP servers. Review the ones waiting to be published, and approve changed capabilities of published ones."
-          : "Every team's MCP servers and where they are on the way to the catalog. Platform admins review them."
+          ? "Review team servers for the catalog and approve capability changes."
+          : "View team servers, health and catalog status."
       }
       notices={
         waiting > 0 && publishState !== "pending" ? (
@@ -135,9 +126,7 @@ export function AdminServersPage() {
                 Show them
               </Button>
             }
-          >
-            Teams that need approval asked to publish {waiting === 1 ? "it" : "them"} to the catalog.
-          </Alert>
+          />
         ) : undefined
       }
       caption={terms.mcpServers}
@@ -159,7 +148,9 @@ export function AdminServersPage() {
       empty={{
         icon: <Server />,
         title: filtered ? "No servers match." : "No MCP servers yet.",
-        description: filtered ? undefined : "Teams register the MCP servers they run on their own pages. They show up here, private until a team asks to publish one.",
+        description: filtered ? undefined : isAdmin
+          ? "Choose an owning team and register its first server. It stays private until published to the catalog."
+          : "Servers appear here when a team registers them.",
       }}
       tableProps={{ facetCounts: false, loadMore: { hasMore: Boolean(servers.hasNextPage), loading: servers.isFetchingNextPage, onLoadMore: () => void servers.fetchNextPage() } }}
     />

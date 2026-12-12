@@ -68,7 +68,7 @@ func (a *api) mcpAdminRoutes() []route {
 
 // serverListParams reads ?q=, ?cursor= and ?limit= (fetching one extra row
 // to detect a next page).
-func serverListParams(w http.ResponseWriter, r *http.Request) (registry.ListParams, int32, bool) {
+func serverListParams(w http.ResponseWriter, r *http.Request, catalog bool) (registry.ListParams, int32, bool) {
 	limit, ok := pageLimit(w, r)
 	if !ok {
 		return registry.ListParams{}, 0, false
@@ -82,6 +82,21 @@ func serverListParams(w http.ResponseWriter, r *http.Request) (registry.ListPara
 		return registry.ListParams{}, 0, false
 	}
 	p := registry.ListParams{Search: q, Limit: limit + 1}
+	params := r.URL.Query()
+	if v := params.Get("publishState"); !catalog && v != "" {
+		if !publishStates[v] {
+			httpx.Error(w, http.StatusBadRequest, "invalid_publish_state", "publishState must be private, pending, published or rejected")
+			return p, 0, false
+		}
+		p.PublishState = &v
+	}
+	if v := params.Get("authMode"); v != "" {
+		if v != registry.AuthNone && v != registry.AuthStaticHeader && v != registry.AuthOAuth && v != registry.AuthPersonSecret && v != registry.AuthMachineOAuth {
+			httpx.Error(w, http.StatusBadRequest, "invalid_auth_mode", "authMode must be none, static_header, oauth, person_secret or machine_oauth")
+			return p, 0, false
+		}
+		p.AuthMode = &v
+	}
 	if keys != nil {
 		id, err := uuid.Parse(keys[1])
 		if err != nil {
@@ -155,7 +170,7 @@ func decodeOptional[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
 }
 
 func (a *api) listTeamMcpServers(w http.ResponseWriter, r *http.Request) {
-	p, limit, ok := serverListParams(w, r)
+	p, limit, ok := serverListParams(w, r, false)
 	if !ok {
 		return
 	}
@@ -400,7 +415,7 @@ func (a *api) getTeamPublishing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) listCatalogServers(w http.ResponseWriter, r *http.Request) {
-	p, limit, ok := serverListParams(w, r)
+	p, limit, ok := serverListParams(w, r, true)
 	if !ok {
 		return
 	}

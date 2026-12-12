@@ -25,13 +25,6 @@ import { MembersTab } from "./members";
 import { TeamNotificationsTab } from "./notifications";
 import { TeamAutomationTokensTab } from "./automation-tokens";
 
-/** The page's description: what its tabs hold for this reader. */
-export function settingsDescription(name: string, canAudit: boolean) {
-  return canAudit
-    ? `The members, open invites, audit log, limits, notifications, automation tokens and general details of ${name}.`
-    : `The members, limits, notifications, automation tokens and general details of ${name}.`;
-}
-
 export function TeamSettingsPage() {
   const { slug, team, role } = useTeam();
   const me = useCurrentUser();
@@ -41,7 +34,7 @@ export function TeamSettingsPage() {
 
   return (
     <Stack gap={6} className={s.page}>
-      <PageHeader title={terms.teamSettings} description={settingsDescription(team.name, canAudit)} />
+      <PageHeader title={terms.teamSettings} description={team.name} />
       <ArchivedNotice />
       {!role && (
         <Alert tone="info" title="You're viewing this team as platform staff">

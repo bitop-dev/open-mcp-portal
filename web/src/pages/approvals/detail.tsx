@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { approvalKey, approvalQuery, approvalsKey, safeReceipt, submitReview, type Approval, type ApprovalAction, type ReviewSubmission } from "../../api/approvals";
@@ -9,6 +9,7 @@ import { Alert, ErrorAlert } from "@/components/ui/alert/alert";
 import { Button } from "@/components/ui/button/button";
 import { Card } from "@/components/ui/card/card";
 import { DescriptionList } from "@/components/ui/description-list/description-list";
+import { Time } from "@/components/ui/time/time";
 import { Stack } from "@/components/ui/layout/layout";
 import { PageHeader } from "@/components/ui/page-header/page-header";
 import s from "../shared.module.css";
@@ -19,6 +20,7 @@ export function ApprovalPage() {
   return <Review key={approvalId} id={approvalId} />;
 }
 function Review({ id }: { id: string }) {
+  const { tab } = useSearch({ from: "/app/approvals/$approvalId" });
   const qc = useQueryClient();
   const navigate = useNavigate();
   const mounted = useRef(false);
@@ -54,7 +56,7 @@ function Review({ id }: { id: string }) {
       if (!mounted.current) return;
       setReviewAgain(true);
       if (data.id === submitted.id) qc.setQueryData(approvalKey(submitted.id), safeReceipt(data));
-      if (submitted.action === "renew" && data.id !== submitted.id) void navigate({ to: "/approvals/$approvalId", params: { approvalId: data.id } });
+      if (submitted.action === "renew" && data.id !== submitted.id) void navigate({ to: "/approvals/$approvalId", params: { approvalId: data.id }, search: { tab } });
     },
     onError: () => { if (mounted.current) setReviewAgain(true); },
     onSettled: () => { sending.current = false; },
@@ -78,8 +80,8 @@ function Review({ id }: { id: string }) {
   if (!receipt) return null;
   const preview = !busy && !reviewAgain && !query.isFetching && !expired ? safeReceipt(receipt).preview : undefined;
   return <Stack gap={6} className={s.page}>
-    <Button variant="secondary" render={<Link to="/approvals" />}>Back to approvals</Button>
-    <PageHeader title={receipt.exposedName} description={`Approval ${receipt.id}`} />
+    <PageHeader title={receipt.exposedName} description={`Approval ${receipt.id}`}
+      actions={<Button variant="ghost" size="sm" render={<Link to="/approvals" search={{ tab }} />}>Back to approvals</Button>} />
     {receipt.stale && <Alert tone="warning" title="This review is stale">Policy, access or the call binding changed. This approval cannot authorize a call. Reload and review again.</Alert>}
     {expired && <Alert tone="warning" title="The displayed deadline has passed">Reload to check the current status. No decision can extend this deadline.</Alert>}
     {receipt.status === "used" && <Alert tone="warning" title="Authorization spent — execution is not confirmed">
@@ -92,17 +94,10 @@ function Review({ id }: { id: string }) {
       { label: "Requester team", value: receipt.requesterTeamId ?? "Not applicable" },
       { label: "Tool", value: `${receipt.exposedName} · ${receipt.capabilityId}` },
       { label: "Actual class", value: receipt.toolClass ?? "Unclassified (matches destructive rules for approval only)" },
-      { label: "Gateway", value: receipt.gatewayId }, { label: "Server", value: receipt.serverId },
       { label: "Server origin", value: receipt.serverOrigin },
-      { label: "Rule", value: `${receipt.ruleId} · revision ${receipt.ruleRevision}` },
       { label: "Argument digest", value: <code className={a.digest}>{receipt.argsDigest}</code> },
-      { label: "Capability fingerprint", value: <code className={a.digest}>{receipt.capabilityFingerprint}</code> },
-      { label: "Review revision / context epoch", value: `${receipt.reviewRevision} / ${receipt.contextEpoch}` },
-      { label: "Requested", value: new Date(receipt.createdAt).toLocaleString() },
-      { label: "Pending expiry", value: new Date(receipt.expiresAt).toLocaleString() },
-      { label: "Approved until", value: receipt.validUntil ? new Date(receipt.validUntil).toLocaleString() : "Not approved" },
-      { label: "Decision", value: receipt.decidedBy ? `${receipt.decidedBy} · ${receipt.decidedAt}` : "No decision" },
-      { label: "Spent at", value: receipt.usedAt ?? "Not spent" }, { label: "Terminal at", value: receipt.terminalAt ?? "Not terminal" },
+      { label: "Pending expiry", value: <Time value={receipt.expiresAt} /> },
+      { label: "Approved until", value: <Time value={receipt.validUntil} fallback="Not approved" /> },
     ]} dividers /></Card>
     {preview !== undefined && <Card title="Redacted argument preview">
       <Stack gap={3}>
@@ -132,5 +127,14 @@ function Review({ id }: { id: string }) {
       {busy && <p role="status">Saving the displayed review… Controls are frozen until it completes.</p>}
       {receipt.canRenew && <p className={s.note}>Renewal is explicit: it creates a new attempt, not a replay or restoration of this authorization.</p>}
     </Stack></Card>
+    <Card title="Call identifiers and history"><DescriptionList items={[
+      { label: "Gateway", value: receipt.gatewayId }, { label: "Server", value: receipt.serverId },
+      { label: "Rule", value: `${receipt.ruleId} · revision ${receipt.ruleRevision}` },
+      { label: "Capability fingerprint", value: <code className={a.digest}>{receipt.capabilityFingerprint}</code> },
+      { label: "Review revision / context epoch", value: `${receipt.reviewRevision} / ${receipt.contextEpoch}` },
+      { label: "Requested", value: <Time value={receipt.createdAt} /> },
+      { label: "Decision", value: receipt.decidedBy ? <>{receipt.decidedBy} · <Time value={receipt.decidedAt} /></> : "No decision" },
+      { label: "Spent at", value: <Time value={receipt.usedAt} fallback="Not spent" /> }, { label: "Terminal at", value: <Time value={receipt.terminalAt} fallback="Not terminal" /> },
+    ]} dividers /></Card>
   </Stack>;
 }

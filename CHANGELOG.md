@@ -6,6 +6,13 @@ Notable changes to Open MCP Portal, one entry per release. Design notes for each
 The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, minor releases may include
 breaking changes; the entry says how to adapt.
 
+## [0.17.2] - 2026-12-12
+
+- Added authentication filters to Catalog and team servers. Team and admin server searches now match URLs, and team catalog status applies before pagination.
+- Simplified list filters and empty states, stacked rows on phones and kept selected tabs visible on narrow screens.
+- Moved pending catalog decisions to the top of the server overview and grouped scans with no findings. Incomplete scans and warnings stay visible.
+- Added shareable approval and access request tabs, personal gateway usage and clearer account and team settings.
+
 ## [0.17.1] - 2026-12-12
 
 - Added **Personal → My workspace** to Home and the workspace switcher. The overview shows gateway usage and links to personal gateways, Catalog, API keys and Connected accounts.

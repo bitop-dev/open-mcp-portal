@@ -65,7 +65,7 @@ export function PersonalGatewaysPage() {
           { label: "Capabilities", render: <Link to="/gateways/personal/$gatewayId" params={{ gatewayId: x.id }} search={{ tab: "capabilities" }} /> },
           { label: "Settings", render: <Link to="/gateways/personal/$gatewayId" params={{ gatewayId: x.id }} search={{ tab: "settings" }} /> },
         ]}
-        empty={q ? { icon: <Network />, title: "No gateways match." } : { icon: <Network />, title: "No gateways yet.", description, action: create }}
+        empty={q ? { icon: <Network />, title: "No gateways match." } : { icon: <Network />, title: "No gateways yet.", description: quota ? whatIsAPersonalGateway : undefined, action: create }}
         tableProps={{ loadMore: { hasMore: Boolean(gateways.hasNextPage), loading: gateways.isFetchingNextPage, onLoadMore: () => void gateways.fetchNextPage() } }}
       />
       {form.id === "new" && canCreate && <CreateGatewayForm scope={{ kind: "personal" }} onClose={form.close} />}

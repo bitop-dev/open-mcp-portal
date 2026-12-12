@@ -50,6 +50,7 @@ export function serverColumns(link: (x: McpServer) => ReactElement, opts: { team
       sortable: true,
       cell: (x) => (
         <CellText
+          className={m.identity} wrap="anywhere"
           primary={
             <span className={s.badges}>
               <TextLink render={link(x)}>{x.name}</TextLink>
@@ -61,9 +62,10 @@ export function serverColumns(link: (x: McpServer) => ReactElement, opts: { team
       ),
     },
     ...(opts.team
-      ? [{ id: "team", header: "Team", accessor: (x: McpServer) => x.teamName, sortable: true, cell: (x: McpServer) => <CellText primary={x.teamName} secondary={<span className={s.mono}>{x.teamSlug}</span>} /> }]
+      ? [{ id: "team", header: "Team", defaultHiddenNarrow: true,
+          accessor: (x: McpServer) => x.teamName, sortable: true, cell: (x: McpServer) => <CellText className={m.identity} wrap="anywhere" primary={x.teamName} secondary={<span className={s.mono}>{x.teamSlug}</span>} /> }]
       : []),
-    { id: "host", header: "Host", accessor: (x) => urlHost(x.url), cell: (x) => <span className={m.host} title={x.url}>{urlHost(x.url)}</span>, defaultHiddenNarrow: true },
+    { id: "host", header: "Host", defaultHidden: opts.team, accessor: (x) => urlHost(x.url), cell: (x) => <span className={m.host} title={x.url}>{urlHost(x.url)}</span>, defaultHiddenNarrow: true },
     {
       id: "health",
       header: "Health",

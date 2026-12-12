@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -295,6 +296,34 @@ func TestMcpServerRegistration(t *testing.T) {
 			t.Errorf("audit lacks %s: %s", want, actions)
 		}
 	}
+}
+
+func TestServerSearchFiltersBeforePagination(t *testing.T) {
+	e := newRegistryEnv(t)
+	base := toolsTeam + "/mcp-servers"
+	e.create(map[string]any{"slug": "alpha", "name": "Alpha", "url": e.fake.URL()})
+	id := e.create(map[string]any{"slug": "beta", "name": "Beta", "url": e.fake.URL()}).Server.Id.String()
+	code, ec := e.owner.call("POST", base+"/"+id+"/publish", nil, nil, nil)
+	mustCode(t, "request", code, ec, 200, "")
+	query := "?limit=1&publishState=pending&authMode=none&q=" + url.QueryEscape(e.fake.URL())
+	for _, path := range []string{base, "/v1/admin/mcp-servers"} {
+		var page apitypes.McpServerPage
+		if code := e.admin.get(path+query, &page); code != 200 || len(page.Items) != 1 || page.Items[0].Id.String() != id || page.NextCursor != nil {
+			t.Fatalf("%s filtered page = %d %+v", path, code, page)
+		}
+	}
+	code, ec = e.member.call("GET", base+"?publishState=bogus", nil, nil, nil)
+	mustCode(t, "team state", code, ec, 400, "invalid_publish_state")
+	code, ec = e.admin.call("POST", "/v1/admin/mcp-servers/"+id+"/review", approveBody(t, e.admin, id), nil, nil)
+	mustCode(t, "approve", code, ec, 200, "")
+	for q, want := range map[string]int{"authMode=none&q=beta": 1, "authMode=oauth": 0, "q=" + url.QueryEscape(e.fake.URL()): 0} {
+		var page apitypes.CatalogServerPage
+		if code := e.outsider.get("/v1/catalog/servers?"+q, &page); code != 200 || len(page.Items) != want {
+			t.Fatalf("catalog %s = %d %+v", q, code, page)
+		}
+	}
+	code, ec = e.outsider.call("GET", "/v1/catalog/servers?authMode=bogus", nil, nil, nil)
+	mustCode(t, "catalog auth mode", code, ec, 400, "invalid_auth_mode")
 }
 
 func TestMcpPublishingApprovalRequired(t *testing.T) {

@@ -4,6 +4,13 @@
   overflow-wrap: anywhere;
   min-width: 0;
 }
+.stack summary {
+  cursor: pointer;
+  color: var(--color-text-muted);
+}
+.capability h3 {
+  font-size: var(--font-size-sm);
+}
 .capability {
   border-block-start: 1px solid var(--color-border);
   padding-block: var(--space-3);

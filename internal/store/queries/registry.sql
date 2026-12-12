@@ -149,8 +149,9 @@ WHERE (sqlc.narg(team_id)::uuid IS NULL OR s.team_id = sqlc.narg(team_id)::uuid)
   AND (sqlc.narg(publish_state)::text IS NULL OR s.publish_state = sqlc.narg(publish_state)::text)
   AND (sqlc.narg(provider_id)::uuid IS NULL OR s.auth_provider_id = sqlc.narg(provider_id)::uuid
        OR EXISTS (SELECT 1 FROM auth_providers b WHERE b.server_id = s.id AND b.link_provider_id = sqlc.narg(provider_id)::uuid))
-  AND (sqlc.narg(auth_mode)::text IS NULL OR s.auth_mode = sqlc.narg(auth_mode)::text
-       OR (sqlc.narg(auth_mode)::text = 'static_header' AND s.auth_mode = 'none' AND s.auth_header_name IS NOT NULL))
+  -- Match AuthModeOf for legacy static credentials, including when filtering for none.
+  AND (sqlc.narg(auth_mode)::text IS NULL OR sqlc.narg(auth_mode)::text =
+       CASE WHEN s.auth_mode = 'none' AND s.auth_header_name IS NOT NULL THEN 'static_header' ELSE s.auth_mode END)
   AND (NOT @catalog::bool OR (NOT EXISTS (SELECT 1 FROM catalog_policies cp WHERE cp.server_id=s.id AND NOT cp.inherited AND NOT cp.visible)
         AND s.publish_state = 'published' AND s.enabled AND t.status = 'active'))
   AND (NOT @changes_only::bool OR (s.publish_state = 'published' AND EXISTS (
@@ -159,6 +160,7 @@ WHERE (sqlc.narg(team_id)::uuid IS NULL OR s.team_id = sqlc.narg(team_id)::uuid)
   AND (sqlc.narg(search)::text IS NULL
        OR s.name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
        OR s.slug ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
+       OR (NOT @catalog::bool AND s.url ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\')
        OR (@catalog::bool AND (
            s.description ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
            OR t.name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'

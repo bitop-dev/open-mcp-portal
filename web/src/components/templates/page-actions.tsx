@@ -1,6 +1,6 @@
 /*
  * A page header's actions (D3): secondary buttons, the one primary action and
- * the "…" menu. On a phone (below 600px) only the primary stays a button; the
+ * the "…" menu. On a phone (below 600px) a lone action stays visible; the
  * secondary actions move to the top of the "…" menu, so the header keeps to
  * one row (docs/v0.2.0.md §7, mobile).
  */
@@ -45,11 +45,12 @@ function SecondaryButton({ action: a }: { action: ActionItem }) {
 export function PageActions({ primary, secondary = [], menu = [], menuLabel = "More actions" }: PageActionsProps) {
   const narrow = useMediaQuery(NARROW_QUERY);
   const shown = secondary.filter((a) => !a.hidden);
-  const menuItems = narrow ? [...shown, ...menu] : menu;
+  const collapse = narrow && (Boolean(primary) || shown.length > 1 || menu.some((a) => !a.hidden));
+  const menuItems = collapse ? [...shown, ...menu] : menu;
   if (!primary && shown.length === 0 && !menu.some((a) => !a.hidden)) return null;
   return (
     <div className={styles.headerActions}>
-      {!narrow && shown.map((a) => <SecondaryButton key={a.label} action={a} />)}
+      {!collapse && shown.map((a) => <SecondaryButton key={a.label} action={a} />)}
       {primary}
       <ActionMenu actions={menuItems} label={menuLabel} size="md" />
     </div>

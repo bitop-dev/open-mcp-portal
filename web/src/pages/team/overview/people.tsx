@@ -39,7 +39,8 @@ export function PeopleCounts() {
       </div>
     );
   }
-  const list = members.data ?? [];
+  if (!members.data) return null; // MembersCard provides the retry action.
+  const list = members.data;
   const count = (...roles: TeamRole[]) => list.filter((m) => roles.includes(m.role)).length;
   return (
     <div className={s.stats3}>

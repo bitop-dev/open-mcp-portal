@@ -123,6 +123,19 @@ describe("Definition findings", () => {
     expect(await axe(dialog)).toHaveNoViolations();
   });
 
+  it("groups scans without findings and keeps incomplete scans visible", async () => {
+    mockApi({ ...routes(), [`GET ${base}/scan-findings`]: () => [
+      { capabilityId: "first", scan }, { capabilityId: "second", scan },
+      { capabilityId: "third", scan: { ...scan, status: "incomplete", reason: "budget" } },
+    ] });
+    renderBare(<ScanFindings scope={{ kind: "team", team: sv.teamSlug }} serverId={sv.id} />);
+    expect(await screen.findByText("Scan incomplete")).toBeVisible();
+    const summary = screen.getByText(/Heuristics found nothing in 2 definitions/);
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    await userEvent.setup().click(summary);
+    expect(screen.getByText("first")).toBeVisible();
+  });
+
   it("updates findings from a successful rescan", async () => {
     mockApi({ ...routes(), [`POST ${base}/scan`]: () => [{ capabilityId: "cap-1", scan: { ...scan, status: "incomplete", reason: "budget" } }] });
     renderBare(<ScanFindings scope={{ kind: "team", team: sv.teamSlug }} serverId={sv.id} canRescan />);

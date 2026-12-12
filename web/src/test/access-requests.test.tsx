@@ -54,7 +54,8 @@ describe("Gateway access requests", () => {
     expect(screen.queryByText(/Private reason/)).toBeNull();
     expect(calls.filter((c) => c.url === "/v1/me/access-requests").at(-1)?.search.get("view")).toBe("requested");
     await u.click(screen.getByRole("tab", { name: "Review requests" }));
-    await screen.findByText(/1 pending requests you can review now/);
+    await screen.findByText(/1 pending request you can review now/);
+    expect(screen.getByRole("link", { name: "Support tools" })).toHaveAttribute("href", `/access-requests/${id}?tab=review`);
     expect(calls.filter((c) => c.url === "/v1/me/access-requests").at(-1)?.search.get("view")).toBe("review");
   });
 

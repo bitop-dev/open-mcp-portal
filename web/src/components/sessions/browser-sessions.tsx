@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge/badge";
 import { Button } from "@/components/ui/button/button";
 import { Checkbox } from "@/components/ui/checkbox/checkbox";
 import { CellText, type DataTableColumn } from "@/components/ui/data-table/data-table";
-import { Stack } from "@/components/ui/layout/layout";
+import { Inline, Stack } from "@/components/ui/layout/layout";
 import { TextLink } from "@/components/ui/text-link/text-link";
 import { toast } from "@/components/ui/toast/toast";
 
@@ -35,9 +35,9 @@ const columns: DataTableColumn<BrowserSession>[] = [
     accessor: (x) => browserLabel(x.userAgent),
     cell: (x) => <CellText primary={<>{browserLabel(x.userAgent)} {x.current && <Badge tone="info">This session</Badge>}</>} secondary={x.clientIp || "Address unavailable"} />,
   },
-  timeColumn("createdAt", "Signed in", (x: BrowserSession) => x.createdAt),
+  { ...timeColumn("createdAt", "Signed in", (x: BrowserSession) => x.createdAt), defaultHiddenNarrow: true },
   timeColumn("lastSeenAt", "Last active", (x: BrowserSession) => x.lastSeenAt),
-  timeColumn("expiresAt", "Expires", (x: BrowserSession) => x.expiresAt),
+  { ...timeColumn("expiresAt", "Expires", (x: BrowserSession) => x.expiresAt), defaultHiddenNarrow: true },
 ];
 
 export function BrowserSessions({ owner }: { owner: Owner }) {
@@ -69,10 +69,10 @@ export function BrowserSessions({ owner }: { owner: Owner }) {
   });
   const allLabel = owner.self ? "Sign out everywhere" : "Revoke all sessions";
   return <Stack gap={4}>
-    <Stack gap={3}>
+    <Inline gap={3} align="center" justify="between">
       <Button variant="secondary" disabled={sessions.isLoading || !sessions.data?.length} onClick={() => { setKeepCurrent(false); setTarget({ kind: "all" }); }}><LogOut aria-hidden />{allLabel}</Button>
       {owner.self && <TextLink render={<Link to="/settings/connected-apps" />}>Connected apps</TextLink>}
-    </Stack>
+    </Inline>
     <Alert tone="info">Browser and device names are reported by the browser. Last activity is recorded at most once a minute. The expiry shown is the absolute limit; inactivity may end a session sooner.</Alert>
     <ListPage<BrowserSession>
       id={owner.self ? "my-sessions" : "admin-user-sessions"}

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { accessRequestKey, accessRequestQuery, accessRequestsKey, decideAccessRequest, withdrawAccessRequest } from "../../api/access-requests";
 import { adminGatewaysKey, myGatewaysKey } from "../../api/queries";
@@ -24,6 +24,7 @@ export function AccessRequestPage() {
 
 export function AccessRequestDetail({ id }: { id: string }) {
   const me = useCurrentUser();
+  const { tab } = useSearch({ from: "/app/access-requests/$requestId" });
   const qc = useQueryClient();
   const query = useQuery(accessRequestQuery(id));
   const [note, setNote] = useState("");
@@ -58,8 +59,8 @@ export function AccessRequestDetail({ id }: { id: string }) {
     mutation.mutate({ id: r.id, action, note, ...(days ? { days: Number(days) } : {}) });
   };
   return <Stack gap={6} className={s.page}>
-    <Button variant="secondary" render={<Link to="/access-requests" />}>Back to access requests</Button>
-    <PageHeader title={r.gatewayName} description="Private gateway access request" />
+    <PageHeader title={r.gatewayName} description="Private gateway access request"
+      actions={<Button variant="ghost" size="sm" render={<Link to="/access-requests" search={{ tab }} />}>Back to access requests</Button>} />
     <Card title="Request"><DescriptionList items={[
       { label: "Status", value: r.status }, { label: "Requester", value: r.requesterName || r.requesterId },
       { label: "Access for", value: r.subjectKind === "team" ? `${r.teamName} — all current/future members and service accounts` : "The requester only" },
@@ -87,7 +88,9 @@ export function AccessRequestDetail({ id }: { id: string }) {
       {!r.canDecide && r.requesterId !== me.user.id && <p>This request is not currently actionable. Reviewer and requester authority are checked live.</p>}
       {reloadRequired && <Alert tone="warning">Reload and review the request again before another action. Nothing will be resubmitted automatically.</Alert>}
       <ErrorAlert error={mutation.error} title="Couldn't update access request" />
-      <Button variant="secondary" disabled={busy || query.isFetching} onClick={() => { void query.refetch().then((result) => { if (result.isSuccess) { setReloadRequired(false); mutation.reset(); } }); }}>Reload request</Button>
+      <div className={s.toolbar}>
+        <Button variant="secondary" disabled={busy || query.isFetching} onClick={() => { void query.refetch().then((result) => { if (result.isSuccess) { setReloadRequired(false); mutation.reset(); } }); }}>Reload request</Button>
+      </div>
       {busy && <p role="status">Saving the displayed decision…</p>}
     </Stack></Card>}
   </Stack>;

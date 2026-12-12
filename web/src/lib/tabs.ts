@@ -3,6 +3,9 @@
  * Kept here so the router can validate ?tab= without loading page chunks.
  */
 
+export const approvalTabs = ["actionable", "requested"] as const;
+export const accessRequestTabs = ["discover", "requested", "review"] as const;
+
 /** Admin → Teams › one team (Limits & retention: the team's overrides). */
 export const adminTeamTabs = ["overview", "members", "limits", "settings"] as const;
 

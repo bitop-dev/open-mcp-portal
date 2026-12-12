@@ -44,6 +44,7 @@ export function TlsSection({ server, form, setForm, errors, disabled, originMove
       title="TLS to the server"
       description="A private CA and a client certificate (mTLS) for this server only. The server's certificate and host name are always verified; there is no way to turn that off."
     >
+      {disabled && !ca && !client && <p className={m.muted}>Using system trust roots without a client certificate.</p>}
       {ca && (
         <div className={m.part} aria-label="Stored CA">
           <div className={m.partHead}>

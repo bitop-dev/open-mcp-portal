@@ -1,3 +1,7 @@
+import { PageSkeleton } from "@/components/page-skeleton";
+import { TextLink } from "@/components/ui/text-link/text-link";
+import { ItemGroup, Item, ItemContent, ItemTitle } from "@/components/ui/item/item";
+import { Badge } from "@/components/ui/badge/badge";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, ifMatch, unwrap, type Schemas } from "@/api/client";
 import { useRevisionForm } from "@/components/templates/revision-form";
@@ -18,14 +22,22 @@ export function AdminScanningPage() {
   const catalog = useQuery({ queryKey: ["admin", "scanning", "rules"], queryFn: async () => unwrap(await api.GET("/v1/admin/scanning/rules")) });
   return <Stack gap={6} className={s.page}>
     <PageHeader title="Definition scanning" description="Local heuristics for stored capability definitions. Shadow mode only; nothing is blocked, redacted or rewritten." />
-    <p><a href={scanningDocs} target="_blank" rel="noopener noreferrer">What scanning will not catch</a></p>
-    {settings.isPending && <p role="status">Loading scanning settings…</p>}
+    <p><TextLink href={scanningDocs} target="_blank" rel="noopener noreferrer">What scanning will not catch</TextLink></p>
+    {settings.isPending && <PageSkeleton />}
     <ErrorAlert error={settings.error} onRetry={() => void settings.refetch()} />
     {settings.data && <ScanningForm saved={settings.data} />}
     <SettingsSection title="Rule catalog" description={catalog.data ? `Read only · Ruleset ${catalog.data.rulesetVersion}` : "Read only"}>
-      {catalog.isPending && <p role="status">Loading rule catalog…</p>}
+      {catalog.isPending && <PageSkeleton />}
       <ErrorAlert error={catalog.error} onRetry={() => void catalog.refetch()} />
-      <ul>{catalog.data?.rules.map((rule) => <li key={rule.id}><strong>{rule.id}</strong> · Group: {rule.group} · Severity: {rule.severity}<p>{rule.description}</p></li>)}</ul>
+      <ItemGroup aria-label="Scanning rules">
+        {catalog.data?.rules.map((rule) => <Item key={rule.id} size="sm" variant="outline">
+          <ItemContent>
+            <ItemTitle><span className={s.ruleId}>{rule.id}</span></ItemTitle>
+            <div className={s.badges}><Badge>{rule.group}</Badge><Badge variant="outline">{rule.severity}</Badge></div>
+            <p className={s.note}>{rule.description}</p>
+          </ItemContent>
+        </Item>)}
+      </ItemGroup>
     </SettingsSection>
   </Stack>;
 }

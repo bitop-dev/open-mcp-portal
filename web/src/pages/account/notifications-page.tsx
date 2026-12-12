@@ -91,7 +91,7 @@ function EmailNote({ data }: { data: Prefs }) {
   if (!data.emailAvailable) {
     return (
       <Alert tone="info" title="Email isn't set up on this portal">
-        Nothing is sent by email, so the Email switches are off. Your choices are kept for when an administrator sets email up.
+        Email delivery is paused. Your saved preferences will apply when an administrator sets up email.
       </Alert>
     );
   }

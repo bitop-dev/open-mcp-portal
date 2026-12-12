@@ -52,7 +52,7 @@ function useFacets(): Facet<Entry>[] {
 /** The action, and a simple change in one line under it ("Role Member → Editor"), else its code. */
 export function ActionCell({ entry }: { entry: Entry }) {
   const summary = changeSummary(entry);
-  return <CellText primary={actionLabel(entry.action, entry)} secondary={summary ?? <span className={s.mono}>{entry.action}</span>} />;
+  return <CellText wrap="anywhere" primary={actionLabel(entry.action, entry)} secondary={summary ?? <span className={s.mono}>{entry.action}</span>} />;
 }
 
 const columns: DataTableColumn<Entry>[] = [

@@ -74,6 +74,7 @@ export function DetailPage<T extends string>({
   return (
     <Stack gap={6} className={s.page}>
       <PageHeader
+        className={!primaryAction && menuActions.length ? s.menuHeader : undefined}
         title={title}
         meta={meta}
         description={description}

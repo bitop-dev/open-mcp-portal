@@ -143,7 +143,7 @@ GET               /.well-known/jwks.json                                 (outsid
   editor or above. Teams remain accountable for servers. Publication follows the existing approval policy.
 - Home and the workspace switcher both offer Personal › My workspace (`/personal`) to every signed-in
   user. The overview shows gateway usage and up to three endpoints. The Personal sidebar links to
-  Overview, Catalog, Gateways, API keys and Connected accounts (the existing My connections page).
+  Overview, Catalog, Gateways, API keys and My connections.
   Shared pages use the last selected active team or default to Personal. Archived teams remain selectable.
 - Personal › Gateways includes disabled endpoints so the owner can enable them again. Catalog › Create
   personal gateway opens the creation form when policy and quota allow it.

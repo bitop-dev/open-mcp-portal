@@ -37,6 +37,7 @@ describe("Approval queues", () => {
     await u.click(screen.getByRole("tab", { name: "Requested" }));
     await screen.findByRole("link", { name: "delete_document" });
     const request = calls.filter((c) => c.url === "/v1/me/approvals").at(-1)!;
+    expect(screen.getByRole("link", { name: "delete_document" })).toHaveAttribute("href", `${detail}?tab=requested`);
     expect(request.search.get("view")).toBe("requested");
     expect(request.search.has("cursor")).toBe(false);
   });

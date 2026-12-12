@@ -2,7 +2,7 @@ import { Outlet, createRootRoute, createRoute, createRouter, lazyRouteComponent 
 import { type ReactNode } from "react";
 import { AppLayout } from "./components/layout/shell";
 import { NotFoundState } from "./components/not-found";
-import { adminTeamTabs, authProviderTabs, gatewayTabs, serverTabs, serviceAccountTabs, tabSearch, teamSettingsTabs } from "./lib/tabs";
+import { approvalTabs, accessRequestTabs, adminTeamTabs, authProviderTabs, gatewayTabs, serverTabs, serviceAccountTabs, tabSearch, teamSettingsTabs } from "./lib/tabs";
 import { InstanceSync, SignInPage, useCurrentUser, useMe } from "./session";
 import { useSessionUnavailable } from "./components/layout/session-unavailable";
 import { ColorModeSync } from "./components/layout/theme";
@@ -118,10 +118,10 @@ const appRoute = createRoute({
   ),
 });
 
-const approvalsRoute = createRoute({ getParentRoute: () => appRoute, path: "approvals", component: lazy(pages.approvals, "ApprovalsPage") });
-const approvalRoute = createRoute({ getParentRoute: () => appRoute, path: "approvals/$approvalId", component: lazy(pages.approvals, "ApprovalPage") });
-const accessRequestsRoute = createRoute({ getParentRoute: () => appRoute, path: "access-requests", component: lazy(pages.accessRequests, "AccessRequestsPage") });
-const accessRequestRoute = createRoute({ getParentRoute: () => appRoute, path: "access-requests/$requestId", component: lazy(pages.accessRequests, "AccessRequestPage") });
+const approvalsRoute = createRoute({ getParentRoute: () => appRoute, path: "approvals", validateSearch: tabSearch(approvalTabs), component: lazy(pages.approvals, "ApprovalsPage") });
+const approvalRoute = createRoute({ getParentRoute: () => appRoute, path: "approvals/$approvalId", validateSearch: tabSearch(approvalTabs), component: lazy(pages.approvals, "ApprovalPage") });
+const accessRequestsRoute = createRoute({ getParentRoute: () => appRoute, path: "access-requests", validateSearch: tabSearch(accessRequestTabs), component: lazy(pages.accessRequests, "AccessRequestsPage") });
+const accessRequestRoute = createRoute({ getParentRoute: () => appRoute, path: "access-requests/$requestId", validateSearch: tabSearch(accessRequestTabs), component: lazy(pages.accessRequests, "AccessRequestPage") });
 const personalRoute = createRoute({ getParentRoute: () => appRoute, path: "personal", component: lazy(pages.home, "PersonalOverview") });
 const homeRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: lazy(pages.home, "HomePage") });
 const sessionsRoute = createRoute({ getParentRoute: () => appRoute, path: "settings/sessions", component: lazy(pages.account, "SessionsPage") });

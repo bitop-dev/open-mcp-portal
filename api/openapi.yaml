@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Open MCP Portal API
-  version: 0.17.1
+  version: 0.17.2
   description: 'Management API. Browser sessions authenticate with a cookie; writes need the session''s `X-CSRF-Token`
     (from `GET /v1/me`) and a same-origin `Origin`. Success responses are `{"data": ...}` and errors `{"error":
     {"code": "...", "message": "..."}}`.
@@ -1636,6 +1636,17 @@ paths:
       summary: The team's MCP servers (members and above; platform staff read any team)
       parameters:
       - $ref: '#/components/parameters/SearchParam'
+      - name: publishState
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/PublishState'
+      - name: authMode
+        in: query
+        required: false
+        description: Only servers with this upstream auth mode
+        schema:
+          $ref: '#/components/schemas/McpServerAuthMode'
       - $ref: '#/components/parameters/CursorParam'
       - $ref: '#/components/parameters/LimitParam'
       responses:
@@ -2568,6 +2579,12 @@ paths:
         Search does not grant invocation access. No automation-token access is added.
       parameters:
       - $ref: '#/components/parameters/SearchParam'
+      - name: authMode
+        in: query
+        required: false
+        description: Only servers with this upstream auth mode
+        schema:
+          $ref: '#/components/schemas/McpServerAuthMode'
       - $ref: '#/components/parameters/CursorParam'
       - $ref: '#/components/parameters/LimitParam'
       responses:

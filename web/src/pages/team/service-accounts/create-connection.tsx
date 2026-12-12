@@ -33,6 +33,7 @@ export function CreateConnection({ team }: { team: string }) {
   return <Card title="Connect a shared account" description="The account you choose at the provider will be shared with the service accounts you explicitly assign afterwards, not your personal connection.">
     <form className={s.stack} onSubmit={(e) => { e.preventDefault(); start.mutate(); }}>
       <Field label="Connection name"><Input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      {providers.data?.length === 0 && <p>No providers are available for this team. Ask a platform admin to allow a provider for shared accounts.</p>}
       <Select label="Auth provider or OAuth server"
         items={(providers.data ?? []).map((p) => ({ value: p.id, label: `${p.name}${p.kind === "mcp_server" ? " (server sign-in)" : ""}` }))}
         value={providerId} onValueChange={(v) => setProviderId(v ?? "")} required />

@@ -14,6 +14,7 @@
  *   3. add its breadcrumb in breadcrumbs.tsx.
  * Only list pages that exist: no placeholders or "coming soon" links.
  */
+import { ClipboardCheck, Fingerprint, KeyRound, Radio, ScanSearch, LockKeyhole } from "lucide-react";
 import { Activity, BadgeCheck, BarChart3, Bell, Bot, Eraser, FileClock, Gauge, Home, KeySquare, LayoutDashboard, Library, Link2, Network, Server, Settings, ShieldCheck, Terminal, Timer, UserCog, Users, UsersRound, Waypoints } from "lucide-react";
 import { type ReactNode } from "react";
 import { terms } from "../../lib/terms";
@@ -31,20 +32,20 @@ export type WorkspaceNavItem = { to: WorkspacePath; label: string; icon: ReactNo
 export const workspaceNav: WorkspaceNavItem[] = [
   { to: "/", label: terms.home, icon: icon(Home), exact: true, keywords: ["start", "welcome", "teams"] },
   { to: "/approvals", label: "Approvals", icon: icon(ShieldCheck), keywords: ["review", "approval", "tool", "request"] },
-  { to: "/access-requests", label: "Access requests", icon: icon(ShieldCheck), keywords: ["gateway", "access", "steward", "request"] },
+  { to: "/access-requests", label: "Access requests", icon: icon(KeyRound), keywords: ["gateway", "access", "steward", "request"] },
   { to: "/catalog", label: terms.catalog, icon: icon(Library), keywords: ["mcp", "servers", "published", "tools", "resources", "prompts", "browse"] },
   { to: "/gateways", label: terms.myGateways, icon: icon(Network), keywords: ["gateway", "connect", "mcp", "url", "claude", "vs code", "cursor", "tools", "access"] },
 ];
 
 export const personalConnections = [
   { to: "/settings/api-keys", label: terms.apiKeys, icon: icon(KeySquare) },
-  { to: "/settings/connections", label: "Connected accounts", icon: icon(Link2) },
+  { to: "/settings/connections", label: "My connections", icon: icon(Link2) },
 ] as const;
 
 export const personalNav = [
   { to: "/personal", label: "Overview", icon: icon(LayoutDashboard) },
   { to: "/catalog", label: terms.catalog, icon: icon(Library) },
-  { to: "/gateways/personal", label: "Gateways", icon: icon(Network) },
+  { to: "/gateways/personal", label: "Gateways", icon: icon(LockKeyhole) },
   ...personalConnections,
 ] as const;
 
@@ -199,9 +200,9 @@ export const adminSections: { label?: string; defaultOpen?: boolean; items: Admi
     label: "Access",
     defaultOpen: true,
     items: [
-      { to: "/admin/approval-rules", label: "Approval rules", icon: icon(ShieldCheck) },
+      { to: "/admin/approval-rules", label: "Approval rules", icon: icon(ClipboardCheck) },
       { to: "/admin/gateways", label: terms.gateways, icon: icon(Network) },
-      { to: "/admin/trusted-clients", label: terms.trustedClients, icon: icon(ShieldCheck) },
+      { to: "/admin/trusted-clients", label: terms.trustedClients, icon: icon(Fingerprint) },
       { to: "/admin/auth-providers", label: terms.authProviders, icon: icon(KeySquare) },
       { to: "/admin/automation-tokens", label: terms.automationTokens, icon: icon(Terminal) },
     ],
@@ -215,12 +216,13 @@ export const adminSections: { label?: string; defaultOpen?: boolean; items: Admi
       { to: "/admin/usage", label: terms.usage, icon: icon(BarChart3) },
     ],
   },
-  { label: "Settings", defaultOpen: true, items: [{ to: "/admin/personal-gateways", label: "Personal gateways", icon: icon(Network) }, { to: "/admin/scanning", label: "Definition scanning", icon: icon(ShieldCheck) }] },
+  { label: "Settings", defaultOpen: true, items: [{ to: "/admin/personal-gateways", label: "Personal gateways", icon: icon(LockKeyhole) },
+    { to: "/admin/scanning", label: "Definition scanning", icon: icon(ScanSearch) }] },
   {
     label: "Operations",
     defaultOpen: true,
     items: [
-      { to: "/admin/audit-stream", label: "Audit stream", icon: icon(FileClock) },
+      { to: "/admin/audit-stream", label: "Audit stream", icon: icon(Radio) },
       { to: "/admin/limits", label: terms.limits, icon: icon(Gauge) },
       { to: "/admin/retention", label: terms.retention, icon: icon(Timer) },
       { to: "/admin/capture", label: terms.payloadCapture, icon: icon(Eraser) },

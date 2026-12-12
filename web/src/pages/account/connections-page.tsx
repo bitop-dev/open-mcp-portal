@@ -10,6 +10,7 @@
  * Under it, "Keys for servers": the servers where each person enters their own
  * key (decision 72), to enter, replace, let agents use or remove it.
  */
+import { Stack } from "@/components/ui/layout/layout";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Link2 } from "lucide-react";
@@ -52,21 +53,19 @@ export function MyConnectionsPage() {
     </Button>
   );
   return (
-    <>
+    <Stack gap={6}>
       <ProviderConnections
         owner={{ self: true }}
         canDisconnect
         title={terms.myConnections}
-        description="Accounts you connected so tools can act as you on another service, such as creating a GitHub issue. The portal keeps the tokens and sends them only to the server that needs them; your AI client and its model never see them."
+        description="Connect accounts so tools can act on your behalf. Only the server that needs a token receives it. Your AI client and model never see it."
         primaryAction={connect}
         emptyAction={connect}
         notices={
           <>
             <ConnectedNotice />
             <Alert tone="info">
-              A tool that needs an account you haven&apos;t connected answers with a link: open it, check what it asks for, and connect. Then run the tool again. An agent
-              acting for you can&apos;t open links: connect the account here, then choose Allow servers… on it to allow the servers your agent uses.
-              These are different from <TextLink render={<Link to="/settings/connected-apps" />}>{terms.connectedApps}</TextLink>, the AI clients you let use gateways as you.
+              For an agent, connect your account and choose Allow servers… to grant access. Manage AI clients that use your gateways under <TextLink render={<Link to="/settings/connected-apps" />}>{terms.connectedApps}</TextLink>.
             </Alert>
           </>
         }
@@ -78,7 +77,7 @@ export function MyConnectionsPage() {
         <ServerSecrets owner={{ self: true }} canRevoke />
       </Card>
       {connecting && <ConnectDialog onClose={() => setConnecting(false)} />}
-    </>
+    </Stack>
   );
 }
 

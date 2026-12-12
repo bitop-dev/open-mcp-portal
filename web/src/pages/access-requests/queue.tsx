@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { plural } from "@/lib/format";
+import { KeyRound } from "lucide-react";
+import { accessRequestTabs } from "@/lib/tabs";
+import { PageTabs, useUrlTab } from "@/components/page-tabs";
+import { EmptyState } from "@/components/ui/empty-state/empty-state";
+import { StatusBadge } from "@/components/ui/badge/badge";
+import { Time } from "@/components/ui/time/time";
 import { useState } from "react";
 import { accessRequestsKey, accessRequestsQuery, createAccessRequest, requestableQuery, type RequestableGateway } from "../../api/access-requests";
 import { FormDialog } from "../../components/form-dialog";
@@ -13,20 +20,20 @@ import { Field } from "@/components/ui/field/field";
 import { NativeSelect, Textarea } from "@/components/ui/input/input";
 import { Stack } from "@/components/ui/layout/layout";
 import { PageHeader } from "@/components/ui/page-header/page-header";
-import { Tab, Tabs, TabsList, TabsPanel } from "@/components/ui/tabs/tabs";
 import s from "../shared.module.css";
 
 export function AccessRequestsPage() {
-  const [view, setView] = useState("discover");
+  const [view, setView] = useUrlTab(accessRequestTabs);
   return <Stack gap={6} className={s.page}>
     <PageHeader
       title="Gateway access requests"
-      description="Discover gateways that explicitly accept requests, follow your requests, or review requests for gateways you steward. Access never bypasses tool scopes, credentials or sensitive-call approvals."
+      description="Request a shared gateway or review requests you manage. Tool scopes, credentials and approvals still apply."
     />
-    <Tabs value={view} onValueChange={(v) => setView(String(v))}>
-      <TabsList aria-label="Gateway access queues"><Tab value="discover">Request access</Tab><Tab value="requested">My requests</Tab><Tab value="review">Review requests</Tab></TabsList>
-      <TabsPanel value={view}>{view === "discover" ? <Discover /> : <Queue key={view} view={view === "review" ? "review" : "requested"} />}</TabsPanel>
-    </Tabs>
+    <PageTabs label="Gateway access queues" value={view} onValueChange={setView} crumb="none" tabs={[
+      { value: "discover", label: "Request access", content: <Discover /> },
+      { value: "requested", label: "My requests", content: <Queue view="requested" /> },
+      { value: "review", label: "Review requests", content: <Queue view="review" /> },
+    ]} />
   </Stack>;
 }
 
@@ -35,10 +42,11 @@ function Discover() {
   const query = useQuery(requestableQuery(pager.cursor));
   const [target, setTarget] = useState<RequestableGateway>();
   if (query.isLoading) return <PageSkeleton />;
-  if (query.error) return <ErrorAlert error={query.error} title="Couldn't load requestable gateways" />;
+  if (query.error) return <ErrorAlert error={query.error} title="Couldn't load requestable gateways" onRetry={() => void query.refetch()} />;
   return <Stack gap={4}>
-    <p>Only platform gateways whose administrators opted into discoverability appear here. Listing a gateway does not grant access to it.</p>
-    {query.data?.items.length === 0 && <p>No gateways are accepting access requests.</p>}
+    {query.data?.items.length === 0
+      ? <EmptyState className={s.emptyPanel} icon={<KeyRound />} title="No gateways are accepting access requests." description="Only gateways that administrators make discoverable appear here." />
+      : <p className={s.note}>Only discoverable platform gateways appear here. Listing a gateway does not grant access to it.</p>}
     {query.data?.items.map((g) => <Card key={g.id} title={g.name} description={g.description} actions={<Button aria-label={`Request access to ${g.name}`} onClick={() => setTarget(g)}>Request access</Button>} />)}
     <PagerBar pager={pager} pageSize={25} shown={query.data?.items.length ?? 0} nextCursor={query.data?.nextCursor} label="Requestable gateway pages" />
     {target && <RequestDialog key={target.id} gateway={target} onClose={() => setTarget(undefined)} />}
@@ -79,13 +87,13 @@ function Queue({ view }: { view: "requested" | "review" }) {
   const pager = useCursorPager();
   const query = useQuery(accessRequestsQuery(view, pager.cursor));
   if (query.isLoading) return <PageSkeleton />;
-  if (query.error) return <ErrorAlert error={query.error} title="Couldn't load access requests" />;
+  if (query.error) return <ErrorAlert error={query.error} title="Couldn't load access requests" onRetry={() => void query.refetch()} />;
   return <Stack gap={4}>
-    {view === "review" && <p>{query.data?.pendingReviewCount ?? 0} pending requests you can review now. Eligibility is checked again when deciding. Stewardship grants no direct gateway or administration access.</p>}
-    {query.data?.items.length === 0 && <p>No {view === "review" ? "reviewable" : "submitted"} access requests.</p>}
-    {query.data?.items.map((r) => <Card key={r.id} title={<Link to="/access-requests/$requestId" params={{ requestId: r.id }}>{r.gatewayName}</Link>}>
-      <p>{r.status} · {r.subjectKind === "team" ? r.teamName : r.requesterName || "Personal access"}</p>
-      <p className={s.note}>Requested {new Date(r.createdAt).toLocaleString()}. Open the private request to read its reason and decision.</p>
+    {view === "review" && <p>{plural(query.data?.pendingReviewCount ?? 0, "pending request")} you can review now. Eligibility is checked again when deciding. Stewardship grants no direct gateway or administration access.</p>}
+    {query.data?.items.length === 0 && <EmptyState className={s.emptyPanel} icon={<KeyRound />} title={`No ${view === "review" ? "reviewable" : "submitted"} access requests.`} />}
+    {query.data?.items.map((r) => <Card key={r.id} title={<Link to="/access-requests/$requestId" params={{ requestId: r.id }} search={{ tab: view }}>{r.gatewayName}</Link>}>
+      <p><StatusBadge tone={r.status === "pending" ? "warning" : "neutral"}>{r.status}</StatusBadge> · {r.subjectKind === "team" ? r.teamName : r.requesterName || "Personal access"}</p>
+      <p className={s.note}>Requested <Time value={r.createdAt} />. Open the private request to read its reason and decision.</p>
     </Card>)}
     <PagerBar pager={pager} pageSize={25} shown={query.data?.items.length ?? 0} nextCursor={query.data?.nextCursor} label="Access request pages" />
   </Stack>;

@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, unwrap, type Schemas } from "@/api/client";
 import { Alert, ErrorAlert } from "@/components/ui/alert/alert";
 import { Button } from "@/components/ui/button/button";
+import { TextLink } from "@/components/ui/text-link/text-link";
+import { Card } from "@/components/ui/card/card";
 import { Time } from "@/components/ui/time/time";
 import { capabilitiesQuery, type ServerScope } from "./scope";
 import m from "./scan-findings.module.css";
@@ -50,21 +52,33 @@ export function ScanFindings({ scope, serverId, canRescan = false, capabilityId 
     ? unwrap(await api.POST("/v1/teams/{team}/mcp-servers/{serverId}/scan", { params: { path: { team: scope.team, serverId } } }))
     : unwrap(await api.POST("/v1/admin/mcp-servers/{serverId}/scan", { params: { path: { serverId } } })),
     onSuccess: (data) => qc.setQueryData(queryKey, data) });
-  return <section aria-label="Definition scan findings" className={m.stack}>
-    <h2>Definition scan findings</h2>
-    <p>Shadow mode only: findings inform review; nothing is blocked, redacted or rewritten. <a href={scanningDocs} target="_blank" rel="noopener noreferrer">What scanning will not catch</a>.</p>
-    {canRescan && <Button variant="secondary" disabled={rescan.isPending} onClick={() => rescan.mutate()}>{rescan.isPending ? "Rescanning…" : "Rescan definitions"}</Button>}
+  const scans = findings.data?.filter((c) => !capabilityId || c.capabilityId === capabilityId) ?? [];
+  const noFindings = (c: typeof scans[number]) => c.scan.status === "scanned" && !c.scan.findings.length;
+  const quiet = scans.filter(noFindings);
+  const names = new Map(caps.data?.map((c) => [c.id, c.name]));
+  const result = (c: typeof scans[number]) => {
+    const name = names.get(c.capabilityId) ?? c.capabilityId;
+    return <section key={c.capabilityId} className={m.capability} aria-label={`Findings for ${name}`}>
+      <h3>{name}</h3>
+      <CapabilityFindings scan={c.scan} />
+    </section>;
+  };
+  return <Card title="Definition scan findings"
+    description={<>Shadow mode only. Findings inform review. Nothing is blocked, redacted or rewritten. <TextLink href={scanningDocs} target="_blank" rel="noopener noreferrer">What scanning will not catch</TextLink>.</>}
+    actions={canRescan && <Button variant="secondary" size="sm" disabled={rescan.isPending} onClick={() => rescan.mutate()}>{rescan.isPending ? "Rescanning…" : "Rescan definitions"}</Button>}
+  >
+    <div className={m.stack}>
     <ErrorAlert error={rescan.error} describe={describeScanError} />
     {findings.isPending && <p role="status">Loading findings…</p>}
     <ErrorAlert error={findings.error} describe={describeScanError} onRetry={() => void findings.refetch()} />
     {findings.data?.length === 0 && <p>No capability definitions to scan.</p>}
-    {findings.data?.filter((c) => !capabilityId || c.capabilityId === capabilityId).map((c) => <section
-      key={c.capabilityId}
-      className={m.capability}
-      aria-label={`Findings for ${caps.data?.find((cap) => cap.id === c.capabilityId)?.name ?? c.capabilityId}`}
-    >
-      <h3>{caps.data?.find((cap) => cap.id === c.capabilityId)?.name ?? c.capabilityId}</h3>
-      <CapabilityFindings scan={c.scan} />
-    </section>)}
-  </section>;
+    {scans.filter((c) => !noFindings(c)).map(result)}
+    {quiet.length > 1 ? (
+      <details>
+        <summary>Heuristics found nothing in {quiet.length} definitions. This does not mean they are safe.</summary>
+        {quiet.map(result)}
+      </details>
+    ) : quiet.map(result)}
+    </div>
+  </Card>;
 }

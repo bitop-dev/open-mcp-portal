@@ -37,12 +37,19 @@ function AccessEditor({ team, connection, onClose }: EditorProps) {
       if (mounted.current) onClose();
     },
   });
-  const staleGrants = grants.filter((g) => !destinations.data?.some((d) => d.server.id === g.serverId));
+  const ready = allAccounts.isSuccess && destinations.isSuccess;
+  const staleGrants = ready ? connection.servers.filter((g) => !destinations.data.some((d) => d.server.id === g.serverId)) : [];
+  const loadError = destinations.error ?? allAccounts.error;
   return <FormPage label="Manage shared connection access" title={`Access to ${connection.name}`}
     description={`Shared upstream account: ${connection.accountLabel || "Account label unavailable"}. One connection per service account and provider; conflicting assignments are refused.`}
     onClose={onClose} onSubmit={() => {
-    if (!update.isPending) update.mutate({ team, id: connection.id, revision: connection.revision, accounts: [...accounts], grants: grants.map((g) => ({ ...g, scopes: [...g.scopes] })) });
-  }} submitLabel="Save access" busy={update.isPending || destinations.isLoading || allAccounts.isLoading}>
+    if (ready && !update.isPending) update.mutate({ team, id: connection.id, revision: connection.revision, accounts: [...accounts], grants: grants.map((g) => ({ ...g, scopes: [...g.scopes] })) });
+  }} submitLabel="Save access" busy={update.isPending} loading={!loadError && !ready} submitDisabled={!ready}>
+    {loadError && <ErrorAlert error={loadError} title="Couldn't load access options" onRetry={() => {
+      if (allAccounts.error) void allAccounts.refetch();
+      if (destinations.error) void destinations.refetch();
+    }} />}
+    {ready && <>
     <FormSection title="Allowed service accounts">
       {allAccounts.data?.map((a) => <Checkbox key={a.id} disabled={update.isPending} label={a.name} description={a.enabled ? undefined : "Disabled: cannot call until enabled"}
         checked={accounts.includes(a.id)} onCheckedChange={(checked) => setAccounts((old) => checked ? [...old, a.id] : old.filter((id) => id !== a.id))} />)}
@@ -59,9 +66,11 @@ function AccessEditor({ team, connection, onClose }: EditorProps) {
         onCheckedChange={(checked) => setGrants((old) => checked
           ? [...old.filter((g) => g.serverId !== d.server.id), { serverId: d.server.id, origin: d.origin, scopes: d.scopes }]
           : old.filter((g) => g.serverId !== d.server.id))} />)}
-      {staleGrants.map((g) => <Checkbox key={g.serverId} disabled={update.isPending} label={`Remove unavailable server ${g.serverId}`} description={g.origin} checked={false}
-        onCheckedChange={() => setGrants((old) => old.filter((x) => x.serverId !== g.serverId))} />)}
+      {staleGrants.map((g) => <Checkbox key={g.serverId} disabled={update.isPending} label={`Remove unavailable server ${g.serverId}`} description={g.origin}
+        checked={!grants.some((x) => x.serverId === g.serverId)}
+        onCheckedChange={(remove) => setGrants((old) => remove ? old.filter((x) => x.serverId !== g.serverId) : [...old, g])} />)}
     </FormSection>
-    <ErrorAlert error={update.error ?? destinations.error ?? allAccounts.error} title="Couldn't save access" />
+    </>}
+    <ErrorAlert error={update.error} title="Couldn't save access" />
   </FormPage>;
 }

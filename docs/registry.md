@@ -279,6 +279,9 @@ Audit actions: `mcp_server.create`, `.update`, `.auth_update`, `.delete`, `.refr
 
 ## Catalog search
 
+Team and admin server lists match `q` against the name, slug and URL. Both accept `publishState` and `authMode`.
+The catalog accepts `authMode` and excludes server URLs from search. All filters apply before pagination.
+
 `GET /v1/catalog/servers?q=…` and the Catalog search box match a literal,
 case-insensitive substring of the server name, slug, description or owning team
 name, or the name, title or description of a **listed, currently approved**

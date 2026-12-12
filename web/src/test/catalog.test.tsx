@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 /* The Catalog: published servers for everyone signed in (no team needed), and a server's approved capabilities. */
 import { screen, waitFor, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
@@ -51,6 +52,20 @@ describe("Catalog", () => {
     expect(screen.queryByRole("img")).toBeNull();
     expect(screen.getByRole("searchbox", { name: "Search the catalog" })).toHaveAttribute("placeholder", "Server, team or approved capability");
     await waitFor(() => expect(calls.some((c) => c.search.get("q") === "check_outage")).toBe(true));
+  });
+
+  it("combines authentication and capability search and lets people broaden the search", async () => {
+    const u = userEvent.setup();
+    const calls = mockApi(routes(null, {
+      "GET /v1/catalog/servers": (_, call) => call.search.has("authMode") ? page([]) : page([catalogServer()]),
+    }));
+    renderApp("/catalog?q=check_outage&authMode=oauth");
+    await u.click(await screen.findByRole("button", { name: "Search without filters" }));
+    await screen.findByRole("link", { name: "Service status" });
+    const requests = calls.filter((c) => c.url === "/v1/catalog/servers");
+    expect(requests[0]?.search.get("authMode")).toBe("oauth");
+    expect(requests.at(-1)?.search.has("authMode")).toBe(false);
+    expect(requests.every((c) => c.search.get("q") === "check_outage")).toBe(true);
   });
 
   it("shows the filtered empty state without capability snippets", async () => {

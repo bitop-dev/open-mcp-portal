@@ -1,3 +1,6 @@
+import { ClipboardCheck } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state/empty-state";
+import { StatusBadge } from "@/components/ui/badge/badge";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { approvalRulesQuery, deleteApprovalRule, rulesKey, type ApprovalRule } from "../../api/approvals";
@@ -49,20 +52,20 @@ function Rules({ team, canWrite }: { team?: string; canWrite: boolean }) {
     <PageHeader title="Approval rules"
       description={team
         ? "Require human review for this team's exact tool calls."
-        : "Portal-wide rule metadata. Platform rule writes are limited to platform-owned gateways; team rules must be managed with team owner/admin membership."}
+        : "Manage platform gateway rules. Team owners and admins manage their rules from the team workspace."}
       actions={canWrite ? <Button onClick={() => setEditing("new")}>Create approval rule</Button> : undefined} />
     {!canWrite && <Alert tone="info">Read-only. Team rule writes require active owner/admin membership; platform oversight alone never grants team write access.</Alert>}
-    <p>Server rules win over gateway rules. In each tier, a specific capability wins over a class selector. Overlapping rules at equal priority are rejected. Rules never grant tool access.</p>
+    <p className={s.note}>Server rules win over gateway rules. In each tier, a specific capability wins over a class selector. Overlapping rules at equal priority are rejected. Rules never grant tool access.</p>
     <div className={a.actions}><Button variant="secondary" disabled={query.isFetching || remove.isPending} onClick={() => { pager.reset(); void query.refetch(); }}>Reload rules</Button></div>
     {query.isLoading && <PageSkeleton />}
     <ErrorAlert error={query.error} title="Couldn't load approval rules" />
-    {query.data?.items.length === 0 && <p>No approval rules in this view.</p>}
+    {query.data?.items.length === 0 && <EmptyState icon={<ClipboardCheck />} className={s.emptyPanel} title="No approval rules in this view." description="Rules can require a reviewer before a tool call runs." />}
     {query.data?.items.map((r) => <Card key={r.id} className={a.rule} title={r.name} actions={writable(r) ? <div className={a.actions}>
       <Button variant="secondary" disabled={remove.isPending} onClick={() => setEditing(r)}>Edit {r.name}</Button>
       <Button variant="danger" disabled={remove.isPending} onClick={() => { remove.reset(); setDeletedConflict(false); setDeleting(r); }}>Delete {r.name}</Button>
     </div> : undefined}>
       <Stack gap={3}>
-        <p className={a.digest}>{r.enabled ? "Enabled" : "Disabled"} · {r.targetKind}: {r.targetId} · revision {r.revision}</p>
+        <p className={a.digest}><StatusBadge tone={r.enabled ? "success" : "neutral"}>{r.enabled ? "Enabled" : "Disabled"}</StatusBadge> · {r.targetKind}: {r.targetId} · revision {r.revision}</p>
         <p>{r.capabilityId ? `Tool capability: ${r.capabilityId}` : `Classes: ${r.classes.join(", ")}`}</p>
         <p>Pending: {r.pendingMinutes} minutes · Approved: {r.validMinutes} minutes</p>
         <p>{r.approvers.length
