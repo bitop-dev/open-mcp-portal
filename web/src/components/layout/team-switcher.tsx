@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Home, LifeBuoy, Plus } from "lucide-react";
+import { LifeBuoy, Plus, User } from "lucide-react";
 import { type Me } from "../../session";
 import { WorkspaceSwitcher } from "@/components/ui/app-shell/app-shell";
 import { Avatar } from "@/components/ui/avatar/avatar";
@@ -9,17 +9,22 @@ import { type ActiveTeam } from "./active-team";
 import { useJoinTeamHelp } from "./join-team";
 import styles from "./layout.module.css";
 
-/* The sidebar's team switcher (workspace mode): shows the active team (the page's, else the last used). */
+/* Personal is always available, including when every team is archived. */
 
 export function TeamSwitcher({ me, active }: { me: Me; active: ActiveTeam }) {
   const help = useJoinTeamHelp();
   const staff = me.capabilities.platformAdmin || me.capabilities.platformAuditor;
-  // Without a team the switcher shows the person (their initials, not "NY" for "No team yet"; P-08).
-  const noTeam = !active.slug;
-  const name = active.name ?? (active.slug ? "Team" : me.user.displayName || me.user.email);
-  const description = noTeam ? "No team yet" : active.membership ? roleLabels[active.membership.role] : staff ? "Viewing as platform staff" : undefined;
+
+  const name = active.name ?? (active.slug ? "Team" : "My workspace");
+  const description = !active.slug ? "Personal" : active.membership ? roleLabels[active.membership.role] : staff ? "Viewing as platform staff" : undefined;
   return (
     <WorkspaceSwitcher name={name} description={description}>
+      <MenuGroup label="Personal">
+        <MenuLinkItem render={<Link to="/personal" />} icon={<User aria-hidden />}>
+          My workspace
+        </MenuLinkItem>
+      </MenuGroup>
+      <MenuSeparator />
       {me.teams.length > 0 ? (
         <MenuGroup label="Your teams">
           {me.teams.map((t) => (
@@ -50,10 +55,6 @@ export function TeamSwitcher({ me, active }: { me: Me; active: ActiveTeam }) {
           {help.link.label}
         </MenuLinkItem>
       )}
-      <MenuSeparator />
-      <MenuLinkItem render={<Link to="/" />} icon={<Home aria-hidden />}>
-        Home
-      </MenuLinkItem>
     </WorkspaceSwitcher>
   );
 }
