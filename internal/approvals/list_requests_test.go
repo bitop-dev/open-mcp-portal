@@ -40,3 +40,26 @@ func TestQueueInputBoundsAndBrowserActor(t *testing.T) {
 	_, _, err := s.ListRequestsPage(context.Background(), a, "wrong", "", 1)
 	requireCode(t, err, "invalid_view")
 }
+
+func FuzzQueueCursor(f *testing.F) {
+	id := uuid.MustParse("26a884db-bad2-429a-8324-376c5e273a22")
+	f.Add(encodeQueueCursor("requested", time.Unix(42, 123).UTC(), id))
+	f.Add(encodeQueueCursor("actionable", time.Unix(42, 123).UTC(), id))
+	f.Add(base64.RawURLEncoding.EncodeToString([]byte(`{"view":"requested","createdAt":"2026-01-01T12:00:00+24:00","id":"` + id.String() + `"}`)))
+	f.Add("")
+	f.Add(strings.Repeat("x", 513))
+	f.Fuzz(func(t *testing.T, raw string) {
+		c, err := parseQueueCursor(raw, "requested")
+		if err != nil || raw == "" {
+			return
+		}
+		if _, err := parseQueueCursor(raw, "actionable"); err == nil {
+			t.Fatal("cursor accepted in two different views")
+		}
+		canonical := encodeQueueCursor(c.View, c.CreatedAt, c.ID)
+		got, err := parseQueueCursor(canonical, "requested")
+		if err != nil || got.ID != c.ID || !got.CreatedAt.Equal(c.CreatedAt) {
+			t.Fatalf("cursor changed after re-encoding: %+v -> %+v (%v)", c, got, err)
+		}
+	})
+}

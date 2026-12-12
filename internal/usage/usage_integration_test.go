@@ -142,7 +142,7 @@ func TestRollupsAndReports(t *testing.T) {
 	for _, r := range repB.Rows {
 		labels[r.Label] = r.Metrics.Calls
 	}
-	if labels["Team A"] != 6 || labels["Platform"] != 2 {
+	if labels["Team A"] != 6 || labels["Platform and personal"] != 2 {
 		t.Fatalf("team B by team = %v", labels)
 	}
 	if _, err := s.TeamReport(ctx, authz.Actor{UserID: uuid.MustParse(member)}, "b", usage.Query{}); err == nil || !strings.Contains(err.Error(), "forbidden") {

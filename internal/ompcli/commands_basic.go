@@ -131,7 +131,7 @@ func (a *App) cmdConfigure(ctx context.Context, args []string) error {
 
 // ---- connect -----------------------------------------------------------------
 
-var gatewaySlug = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+var gatewaySlug = regexp.MustCompile(`^(?:[a-z][a-z0-9]{0,15}/[0-9a-f]{32}/)?[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 func (a *App) cmdConnect(ctx context.Context, args []string) error {
 	_ = ctx
@@ -159,7 +159,7 @@ func (a *App) cmdConnect(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	name := ClientName(*nameFlag, ClientName(slug, "omp"))
+	name := ClientName(*nameFlag, ClientName(slug[strings.LastIndexByte(slug, '/')+1:], "omp"))
 	auth := AuthFor(info.ID, Auth(*authFlag))
 	text, err := Snippet(info.ID, SnippetInput{Name: name, URL: gwURL, Auth: Auth(*authFlag)})
 	if err != nil {

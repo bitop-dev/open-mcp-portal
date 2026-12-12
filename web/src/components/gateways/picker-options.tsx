@@ -55,13 +55,14 @@ type Props = {
   selection: PickerSelection;
   /** Minimum roles (team gateways). */
   roles: boolean;
+  personal?: boolean;
   /** What's wrong with a selected capability after a refused save. */
   problems: Map<string, string>;
   onToggle: (id: string, on: boolean) => void;
   onRole: (id: string, role: TeamRole | "") => void;
 };
 
-export function OptionGroups({ options, selection, roles, problems, onToggle, onRole }: Props) {
+export function OptionGroups({ options, selection, roles, personal, problems, onToggle, onRole }: Props) {
   return (
     <div className={g.stack}>
       {groupBy(options, (o) => o.serverId).map(([id, opts]) => {
@@ -79,7 +80,7 @@ export function OptionGroups({ options, selection, roles, problems, onToggle, on
             </h3>
             <ul className={g.list}>
               {opts.map((o) => (
-                <OptionRow key={o.capabilityId} option={o} role={selection[o.capabilityId]} roles={roles} problem={problems.get(o.capabilityId)} onToggle={onToggle} onRole={onRole} />
+                <OptionRow key={o.capabilityId} option={o} personal={personal} role={selection[o.capabilityId]} roles={roles} problem={problems.get(o.capabilityId)} onToggle={onToggle} onRole={onRole} />
               ))}
             </ul>
           </section>
@@ -89,9 +90,9 @@ export function OptionGroups({ options, selection, roles, problems, onToggle, on
   );
 }
 
-type RowProps = Pick<Props, "roles" | "onToggle" | "onRole"> & { option: GatewayOption; role: TeamRole | "" | undefined; problem?: string };
+type RowProps = Pick<Props, "personal" | "roles" | "onToggle" | "onRole"> & { option: GatewayOption; role: TeamRole | "" | undefined; problem?: string };
 
-function OptionRow({ option: o, role, roles, problem, onToggle, onRole }: RowProps) {
+function OptionRow({ option: o, role, roles, personal, problem, onToggle, onRole }: RowProps) {
   const selected = role !== undefined;
   const description = [o.title && o.title !== o.name ? o.title : "", o.description].filter(Boolean).join(" — ");
   return (
@@ -109,7 +110,7 @@ function OptionRow({ option: o, role, roles, problem, onToggle, onRole }: RowPro
         <Badge size="sm" variant="outline">
           {gatewayKindLabels[o.kind].one}
         </Badge>
-        {o.requires && <RequiresBadge req={o.requires} note={serviceAccountsCant} />}
+        {o.requires && <RequiresBadge req={o.requires} note={personal ? undefined : serviceAccountsCant} />}
         {o.serverCapturesPayloads && <CaptureBadge label="Server records contents" />}
         {roles && selected && (
           // The width goes on a box around the select, so its chevron stays inside it (NativeSelect's own

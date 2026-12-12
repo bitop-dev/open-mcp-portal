@@ -190,6 +190,20 @@ describe("Team › Usage", () => {
 });
 
 describe("Admin › Usage", () => {
+  it("keeps private gateway names visible without a broken management link", async () => {
+    const report = gatewayRows();
+    report.rows[0]!.ref!.personal = true;
+    mockApi({
+      ...shellRoutes("platform_auditor", null),
+      "GET /v1/admin/usage": () => report,
+      "GET /v1/admin/teams": () => ({ items: [], nextCursor: null }),
+    });
+    renderApp("/admin/usage");
+    const table = await screen.findByRole("table", { name: "Usage by gateway" });
+    expect(within(table).getByText("Support tools")).toBeInTheDocument();
+    expect(within(table).queryByRole("link", { name: "Support tools" })).toBeNull();
+  });
+
   it("groups by team and narrows to one team", async () => {
     const u = userEvent.setup();
     const calls = mockApi({

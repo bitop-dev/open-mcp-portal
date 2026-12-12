@@ -195,6 +195,15 @@ describe("form pages and dialogs ask before discarding edits", () => {
 });
 
 describe("url-search", () => {
+  it("keeps interleaved filter values in order, including keys shared with Object", () => {
+    const params = new URLSearchParams("tag=0&constructor=one&tag=false&__proto__=two&tag=003&constructor=three");
+    const search = fromSearchParams(params);
+    expect(search.tag).toEqual([0, false, "003"]);
+    expect(search.constructor).toEqual(["one", "three"]);
+    expect(Object.hasOwn(search, "__proto__")).toBe(true);
+    expect(search["__proto__"]).toBe("two");
+  });
+
   it("hands numeric and boolean values to the router in parsed form, so they aren't JSON-quoted", () => {
     expect(fromSearchParams(new URLSearchParams("record=405&tab=audit&all=true&code=007"))).toEqual({ record: 405, tab: "audit", all: true, code: "007" });
   });

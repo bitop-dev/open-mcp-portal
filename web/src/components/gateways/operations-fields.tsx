@@ -26,7 +26,7 @@ export function useGatewayLimit(gateway: Gateway): { inherited?: number | null; 
   const staff = me.capabilities.platformAdmin || me.capabilities.platformAuditor;
   const team = gateway.teamSlug;
   const teamLimits = useQuery({ ...teamLimitsQuery(team ?? ""), enabled: Boolean(team), staleTime: 60_000 });
-  const platform = useQuery({ ...limitSettingsQuery(), enabled: !team && staff, staleTime: 60_000 });
+  const platform = useQuery({ ...limitSettingsQuery(), enabled: gateway.ownerKind === "platform" && staff, staleTime: 60_000 });
   if (team) {
     const l = teamLimits.data?.items.find((x) => x.key === "gateway_per_minute");
     return { inherited: l?.effective, ceiling: l?.ceiling, from: l?.override !== null && l?.override !== undefined ? "the team's default" : "the platform default" };

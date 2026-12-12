@@ -22,6 +22,8 @@ export type TeamRole = Schemas["TeamRole"];
 export const whatIsAGateway =
   "A gateway is a curated set of tools, prompts and resources at one MCP address. Pick capabilities from your team's servers and the company catalog; the team's members connect their AI clients to the gateway's URL with an API key and see only what it offers.";
 
+export const whatIsAPersonalGateway = "Choose approved tools, prompts and resources from the catalog. Only you and the clients you authorize can connect.";
+
 /** The same for platform gateways (Admin). */
 export const whatIsAPlatformGateway =
   "A platform gateway is a curated set of approved tools, prompts and resources from the catalog at one MCP address, shared with the teams, people or SSO groups you grant it to.";
@@ -46,6 +48,7 @@ export const capabilityCount = (n: number) => plural(n, "capability", "capabilit
 
 /** Why a selected capability isn't served now. */
 export const unavailableLabels: Record<UnavailableReason, string> = {
+  catalog_policy: "Blocked by catalog policy",
   server_disabled: "Server disabled",
   not_published: "Left the catalog",
   not_approved: "Not approved",
@@ -58,6 +61,7 @@ export const unavailableLabels: Record<UnavailableReason, string> = {
 };
 
 export const unavailableHelp: Record<UnavailableReason, string> = {
+  catalog_policy: "The catalog audience, gateway permissions or platform sensitivity limit prevents access.",
   server_disabled: "Its server is turned off.",
   not_published: "Its server was taken off the company catalog.",
   not_approved: "Its current definition isn't approved for the catalog.",
@@ -71,6 +75,7 @@ export const unavailableHelp: Record<UnavailableReason, string> = {
 
 /** Why the person may use a gateway. */
 export const accessLabels: Record<MyAccess, string> = {
+  personal_owner: "Only you",
   team_member: "Team member",
   team_grant: "Granted to your team",
   user_grant: "Granted to you",
@@ -215,7 +220,7 @@ export function callErrorLabel(code: string): string {
 export const grantCountLabel = (n: number) => (n === 0 ? "No grants" : plural(n, "grant"));
 
 /** "Team gateway" or "Platform gateway". */
-export const ownerKindLabels: Record<Gateway["ownerKind"], string> = { team: "Team gateway", platform: "Platform gateway" };
+export const ownerKindLabels: Record<Gateway["ownerKind"], string> = { personal: "Personal gateway", team: "Team gateway", platform: "Platform gateway" };
 
 /** The minimum-role choices: "" is every member. */
 export const minRoleLabels: Record<TeamRole | "", string> = {

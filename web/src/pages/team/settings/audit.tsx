@@ -17,7 +17,7 @@ import { actionLabel, areaOptions, auditKey } from "../../../components/audit/la
 import { actorName, personFilter, systemPersonOption, tokenPersonOption, tokenKindLabel, viaLabel } from "../../../components/audit/actors";
 import { auditSections } from "../../../components/audit/record";
 import { AuditTarget } from "../../../components/audit/target";
-import { ListPage, useListFilters } from "../../../components/templates/list-page";
+import { remoteSelect, ListPage, useListFilters } from "../../../components/templates/list-page";
 import { RelativeTime } from "../../../components/templates/relative-time";
 import { RecordPage, useRecordParam } from "../../../components/templates/record-page";
 import { terms } from "../../../lib/terms";
@@ -44,13 +44,11 @@ function useFacets(team: string): Facet<Entry>[] {
   const members = useQuery(membersQuery(team));
   return [
     { id: "action", label: "Area", type: "select", placeholder: "All areas, or type an action", options: areaOptions(false) },
-    {
-      id: "person",
-      label: "Person",
-      type: "select",
-      placeholder: "Anyone",
-      options: [systemPersonOption, tokenPersonOption, ...(members.data ?? []).map((m) => ({ value: m.user.id, label: m.user.displayName || m.user.email }))],
-    },
+    remoteSelect("person", "Person", "Anyone", [
+      systemPersonOption,
+      tokenPersonOption,
+      ...(members.data ?? []).map((m) => ({ value: m.user.id, label: m.user.displayName || m.user.email })),
+    ]),
     { id: "range", label: "Date", type: "date-range" },
   ];
 }

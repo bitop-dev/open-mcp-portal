@@ -34,23 +34,8 @@ type Mine struct {
 // ListMine lists the gateways a person may use now, by name: enabled, and
 // for team gateways, of an active team.
 func (s *Service) ListMine(ctx context.Context, u dbgen.User) ([]Mine, error) {
-	rows, err := s.q.ListGatewaysForUser(ctx, dbgen.ListGatewaysForUserParams{UserID: uuid.NullUUID{UUID: u.ID, Valid: true}, Groups: groupsOf(u)})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Mine, 0, len(rows))
-	for _, r := range rows {
-		c, err := callerOf(ctx, s.q, r.Gateway, u)
-		if err != nil {
-			return nil, err
-		}
-		if !c.Allowed() {
-			continue
-		} // a grant/membership may have ended since the candidate query
-		offers, err := s.Offers(ctx, r.Gateway, c)
-		if err != nil {
-			return nil, err
-		}
+	out := []Mine{}
+	err := s.eachGateway(ctx, u, func(r dbgen.ListGatewaysForUserRow, c Caller, offers []Offer) {
 		m := Mine{View: View{Gateway: r.Gateway, TeamSlug: r.TeamSlug, TeamName: r.TeamName}, Access: c.Access, Groups: r.GrantGroups,
 			CapturesPayloads: captures(r.Gateway, offers)}
 		if m.Groups == nil {
@@ -62,53 +47,64 @@ func (s *Service) ListMine(ctx context.Context, u dbgen.User) ([]Mine, error) {
 			}
 		}
 		out = append(out, m)
-	}
-	return out, nil
+	})
+	return out, err
 }
 
-// allowedOffers are the capabilities a person may use now through their
-// gateways (enabled, a team gateway's team active, access, minimum roles).
-func (s *Service) allowedOffers(ctx context.Context, u dbgen.User) ([]Offer, error) {
-	rows, err := s.q.ListGatewaysForUser(ctx, dbgen.ListGatewaysForUserParams{UserID: uuid.NullUUID{UUID: u.ID, Valid: true}, Groups: groupsOf(u)})
-	if err != nil {
-		return nil, err
-	}
-	var out []Offer
-	for _, r := range rows {
-		c, err := callerOf(ctx, s.q, r.Gateway, u)
-		if err != nil {
-			return nil, err
-		}
-		if !c.Allowed() {
-			continue
-		}
-		offers, err := s.Offers(ctx, r.Gateway, c)
-		if err != nil {
-			return nil, err
-		}
+func (s *Service) eachAllowedOffer(ctx context.Context, u dbgen.User, visit func(Offer)) error {
+	return s.eachGateway(ctx, u, func(_ dbgen.ListGatewaysForUserRow, _ Caller, offers []Offer) {
 		for _, o := range offers {
 			if o.Allowed {
-				out = append(out, o)
+				visit(o)
 			}
 		}
+	})
+}
+
+// Bound the number of definitions held at once while keeping the list in
+// name order. The shared gateway checks still re-read memberships and grants.
+func (s *Service) eachGateway(ctx context.Context, u dbgen.User, visit func(dbgen.ListGatewaysForUserRow, Caller, []Offer)) error {
+	rows, err := s.q.ListGatewaysForUser(ctx, dbgen.ListGatewaysForUserParams{UserID: uuid.NullUUID{UUID: u.ID, Valid: true}, Groups: groupsOf(u)})
+	if err != nil {
+		return err
 	}
-	return out, nil
+	for batch := range slices.Chunk(rows, 16) {
+		personal, err := s.personalSelections(ctx, u.ID, batch)
+		if err != nil {
+			return err
+		}
+		for _, r := range batch {
+			c, err := callerOf(ctx, s.q, r.Gateway, u)
+			if err != nil {
+				return err
+			}
+			if !c.Allowed() {
+				continue
+			}
+			var offers []Offer
+			if r.Gateway.OwnerKind == OwnerPersonal {
+				offers = Evaluate(r.Gateway, personal[r.Gateway.ID], c)
+			} else {
+				offers, err = s.Offers(ctx, r.Gateway, c)
+				if err != nil {
+					return err
+				}
+			}
+			visit(r, c, offers)
+		}
+	}
+	return nil
 }
 
 // UsesServer reports whether a person may use any capability of a server
 // through one of their gateways now (signing in to an oauth server without
 // a consent link, docs/phase7-upstream-oauth.md).
 func (s *Service) UsesServer(ctx context.Context, u dbgen.User, serverID uuid.UUID) (bool, error) {
-	offers, err := s.allowedOffers(ctx, u)
-	if err != nil {
-		return false, err
-	}
-	for _, o := range offers {
-		if o.Server.ID == serverID {
-			return true, nil
-		}
-	}
-	return false, nil
+	found := false
+	err := s.eachAllowedOffer(ctx, u, func(o Offer) {
+		found = found || o.Server.ID == serverID
+	})
+	return found && err == nil, err
 }
 
 // ProviderNeed is what a server's capabilities a person may use ask of one
@@ -135,13 +131,9 @@ type ReachableServer struct {
 // teams' servers on their teams' gateways, and published servers with
 // approved capabilities on the gateways they have access to.
 func (s *Service) ReachableServers(ctx context.Context, u dbgen.User) ([]ReachableServer, error) {
-	offers, err := s.allowedOffers(ctx, u)
-	if err != nil {
-		return nil, err
-	}
 	byID := map[uuid.UUID]*ReachableServer{}
 	var order []uuid.UUID
-	for _, o := range offers {
+	err := s.eachAllowedOffer(ctx, u, func(o Offer) {
 		rs, ok := byID[o.Server.ID]
 		if !ok {
 			rs = &ReachableServer{Server: o.Server, TeamSlug: o.TeamSlug, TeamName: o.TeamName}
@@ -150,7 +142,7 @@ func (s *Service) ReachableServers(ctx context.Context, u dbgen.User) ([]Reachab
 		}
 		req := o.Requires
 		if req == nil || !req.Provider.Enabled || req.Provider.ServerBound() {
-			continue
+			return
 		}
 		i := slices.IndexFunc(rs.Needs, func(n ProviderNeed) bool { return n.Provider.ID == req.Provider.ID })
 		if i < 0 {
@@ -162,6 +154,9 @@ func (s *Service) ReachableServers(ctx context.Context, u dbgen.User) ([]Reachab
 				rs.Needs[i].Scopes = append(rs.Needs[i].Scopes, sc)
 			}
 		}
+	})
+	if err != nil {
+		return nil, err
 	}
 	out := make([]ReachableServer, 0, len(order))
 	for _, id := range order {

@@ -15,7 +15,10 @@ Remaining follow-ups:
 - #42 Helm when a pilot needs it.
 - Real-world evidence #13–#20 (owner).
 
-Decisions 96+ and migrations 70+ are unallocated. The main thread allocates them.
+**[v0.17.0 candidate](releases/v0.17.0.md) personal gateways** use decisions 96–97 and migrations `00070`–`00071`. Follow the [upgrade procedure](deploy.md#upgrades) to block creation until old replicas drain. Older binaries do not understand personal ownership and should
+not serve traffic against databases containing personal gateways.
+
+Decisions 98+ and migrations 72+ are unallocated. The main thread allocates them.
 
 ### Prior batch: v0.15.3 maintenance released (2026-11-21)
 

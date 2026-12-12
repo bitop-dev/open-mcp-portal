@@ -33,7 +33,7 @@ function Name({ row, groupBy, admin }: { row: UsageRow; groupBy: GroupBy; admin:
       </>
     );
   }
-  if (!admin) return <span className={s.primary}>{row.label}</span>;
+  if (!admin || ref.personal) return <span className={s.primary}>{row.label}</span>;
   const link =
     groupBy === "gateway" ? (
       <Link to="/admin/gateways/$gatewayId" params={{ gatewayId: ref.id }} />

@@ -15,7 +15,7 @@ import { Activity } from "lucide-react";
 import type { ReactElement } from "react";
 import { api, unwrap } from "../../api/client";
 import { authProvidersQuery, serviceAccountsQuery } from "../../api/queries";
-import { timeColumn } from "../templates/list-page";
+import { remoteSelect, timeColumn } from "../templates/list-page";
 import { RelativeTime } from "../templates/relative-time";
 import { Badge } from "@/components/ui/badge/badge";
 import { CellText, type DataTableColumn } from "@/components/ui/data-table/data-table";
@@ -56,7 +56,7 @@ export function useAdminServiceAccountOptions(team: string | undefined): FacetOp
 
 /** The Service account facet (the API's serviceAccount filter). */
 export function serviceAccountFacet(options: FacetOption[], placeholder = "Any service account"): Facet<McpCall> {
-  return { id: "serviceAccount", label: "Service account", type: "select", placeholder, options };
+  return remoteSelect("serviceAccount", "Service account", placeholder, options);
 }
 
 const bytes = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1024 / 1024).toFixed(1)} MiB`);
@@ -228,7 +228,7 @@ export function callColumns({ gateway = false, adminLinks = false, detail, narro
             accessor: (c: McpCall) => c.gateway.name,
             defaultHiddenNarrow: true,
             cell: (c: McpCall) =>
-              adminLinks && c.gateway.exists ? (
+              adminLinks && c.gateway.exists && !c.gateway.personal ? (
                 <TextLink render={<Link to="/admin/gateways/$gatewayId" params={{ gatewayId: c.gateway.id }} />}>{c.gateway.name}</TextLink>
               ) : (
                 <span>

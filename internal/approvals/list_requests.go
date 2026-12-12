@@ -40,6 +40,10 @@ func parseQueueCursor(raw, view string) (queueCursor, error) {
 	if err = json.Unmarshal(b, &c); err != nil || c.View != view || c.ID == uuid.Nil || c.CreatedAt.IsZero() || c.CreatedAt.Year() < 1 || c.CreatedAt.Year() > 9999 {
 		return queueCursor{}, invalid
 	}
+	// Go accepts offsets such as +24:00 on input that JSON cannot emit.
+	if _, offset := c.CreatedAt.Zone(); offset <= -24*60*60 || offset >= 24*60*60 {
+		return queueCursor{}, invalid
+	}
 	return c, nil
 }
 

@@ -10,7 +10,7 @@ import { Link } from "@tanstack/react-router";
 import { KeyRound, Network } from "lucide-react";
 import { myGatewaysQuery } from "../../api/queries";
 import { CaptureBadge } from "../../components/capture";
-import { accessLabel, capabilityCount, type MyGateway } from "../../components/gateways/labels";
+import { accessLabel, capabilityCount, type MyGateway, ownerKindLabels } from "../../components/gateways/labels";
 import { ListPage } from "../../components/templates/list-page";
 import { terms } from "../../lib/terms";
 import { Badge } from "@/components/ui/badge/badge";
@@ -33,7 +33,7 @@ export function AccessBadges({ gateway }: { gateway: Pick<MyGateway, "access" | 
   );
 }
 
-const owner = (g: MyGateway) => (g.ownerKind === "team" ? (g.teamName ?? g.teamSlug ?? "Team") : "Platform");
+const owner = (g: MyGateway) => (g.ownerKind === "team" ? (g.teamName ?? g.teamSlug ?? "Team") : g.ownerKind === "personal" ? "Personal" : "Platform");
 
 const columns = (narrow: boolean): DataTableColumn<MyGateway>[] => [
   {
@@ -72,7 +72,7 @@ const columns = (narrow: boolean): DataTableColumn<MyGateway>[] => [
       />
     ),
   },
-  { id: "owner", header: "From", accessor: owner, sortable: true, defaultHiddenNarrow: true, cell: (g) => <CellText primary={owner(g)} secondary={g.ownerKind === "team" ? "Team gateway" : "Platform gateway"} /> },
+  { id: "owner", header: "From", accessor: owner, sortable: true, defaultHiddenNarrow: true, cell: (g) => <CellText primary={owner(g)} secondary={ownerKindLabels[g.ownerKind]} /> },
   { id: "access", header: "Why you have access", accessor: (g) => g.access.map((a) => accessLabel(a, g.groups)).join(", "), defaultHiddenNarrow: true, cell: (g) => <AccessBadges gateway={g} /> },
   { id: "capabilities", header: "Offers you", accessor: (g) => g.capabilityCount, sortable: true, defaultHiddenNarrow: true, cell: (g) => <span className={s.nowrap}>{capabilityCount(g.capabilityCount)}</span> },
 ];
@@ -81,6 +81,7 @@ export function MyGatewaysPage() {
   const gateways = useQuery(myGatewaysQuery());
   const narrow = useMediaQuery(NARROW_QUERY);
   const keys = <div className={s.toolbar}>
+    <Button render={<Link to="/gateways/personal" />}>Personal gateways</Button>
     <Button variant="secondary" render={<Link to="/access-requests" />}>Request gateway access</Button>
     <Button variant="secondary" render={<Link to="/settings/api-keys" />}>
       <KeyRound aria-hidden /> {terms.apiKeys}
@@ -101,11 +102,14 @@ export function MyGatewaysPage() {
       loading={gateways.isLoading}
       error={gateways.error}
       onRetry={() => void gateways.refetch()}
-      rowActions={(g) => [{ label: "Connect", render: <Link to="/gateways/$gatewayId" params={{ gatewayId: g.id }} /> }]}
+      rowActions={(g) => [
+        { label: "Connect", render: <Link to="/gateways/$gatewayId" params={{ gatewayId: g.id }} /> },
+        { label: "Manage", hidden: g.ownerKind !== "personal", render: <Link to="/gateways/personal/$gatewayId" params={{ gatewayId: g.id }} /> },
+      ]}
       empty={{
         icon: <Network />,
         title: "No gateways for you yet.",
-        description: "Your teams' gateways, and platform gateways shared with you, your team or your SSO groups, show up here. Ask a team owner or admin if you expected one.",
+        description: "Open Personal gateways to create a gateway or re-enable one. You can also request access to a shared gateway.",
       }}
       tableProps={{ columnsMenuMin: 5 }}
     />

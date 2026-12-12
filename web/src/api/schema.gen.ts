@@ -1568,6 +1568,164 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/settings/personal-gateways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get personal gateway defaults */
+        get: operations["adminGetPersonalGatewaySettings"];
+        /** Update personal gateway defaults */
+        put: operations["adminUpdatePersonalGatewaySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/mcp-servers/{serverId}/catalog-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get catalog visibility and gateway permissions */
+        get: operations["adminGetCatalogAccess"];
+        /** Update catalog visibility and gateway permissions */
+        put: operations["adminUpdateCatalogAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/personal-gateways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect personal gateways without granting client access */
+        get: operations["adminInspectPersonalGateways"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/personal-gateways/{gatewayId}/moderation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Suspend, release or delete a personal gateway with an audit reason */
+        put: operations["adminModeratePersonalGateway"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/personal-gateways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your personal gateways, including disabled ones
+         * @description Browser session only. Only the owner can manage a personal gateway or connect clients to it.
+         */
+        get: operations["listPersonalGateways"];
+        put?: never;
+        /**
+         * Create a personal gateway (owner only)
+         * @description 409 slug_taken for a duplicate owner slug or personal_gateway_limit when full. Personal gateways inherit platform limits and cannot enable payload capture.
+         */
+        post: operations["createPersonalGateway"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/personal-gateways/{gatewayId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gatewayId: components["parameters"]["GatewayIdParam"];
+            };
+            cookie?: never;
+        };
+        /** One of your personal gateways */
+        get: operations["getPersonalGateway"];
+        put?: never;
+        post?: never;
+        /** Delete a personal gateway (owner only); its call records are kept */
+        delete: operations["deletePersonalGateway"];
+        options?: never;
+        head?: never;
+        /** Change a personal gateway's name, description or switch (owner only); the slug never changes */
+        patch: operations["updatePersonalGateway"];
+        trace?: never;
+    };
+    "/v1/me/personal-gateways/{gatewayId}/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gatewayId: components["parameters"]["GatewayIdParam"];
+            };
+            cookie?: never;
+        };
+        /** The gateway's selected capabilities, with whether each is available now */
+        get: operations["listPersonalGatewayCapabilities"];
+        /**
+         * Replace the gateway's selection (owner only); If-Match is the gateway's revision
+         * @description 422 capability_not_selectable (details.capabilityIds, and details.reasons mapping each to unsupported_template or not_offered) when a capability is not offered by personal-gateway-options (private server, unapproved, gone, or a resource template with unsupported expressions). 422 too_many (at most 200). 422 name_clash (details.exposedName) when non-tool selections collide. Tool name collisions are 409 name_taken, including unavailable selections. Explicit curation edits (including null) require a browser session and the current expectedFingerprint; mismatch or omission is 409 changed_since_review. Omitted curation preserves existing policy.
+         */
+        put: operations["setPersonalGatewayCapabilities"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/personal-gateway-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Capabilities a personal gateway may select (owner only)
+         * @description Tools, prompts, resources and resource templates from published, enabled servers with approved, listed definitions. Resource templates that use RFC 6570 expressions other than {var} and {+var} are left out (they can't be matched safely).
+         */
+        get: operations["listPersonalGatewayOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/teams/{team}/gateways": {
         parameters: {
             query?: never;
@@ -1583,7 +1741,7 @@ export interface paths {
         put?: never;
         /**
          * Create a team gateway (team owners and admins)
-         * @description 409 slug_taken when any gateway uses the slug. 409 team_archived.
+         * @description 409 slug_taken for a duplicate owner slug or personal_gateway_limit when full. 409 team_archived.
          */
         post: operations["createTeamGateway"];
         delete?: never;
@@ -1693,7 +1851,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every gateway, team and platform (platform admins and auditors) */
+        /** Team and platform gateways (platform admins and auditors) */
         get: operations["adminListGateways"];
         put?: never;
         /**
@@ -1716,7 +1874,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Any gateway */
+        /** A team or platform gateway */
         get: operations["adminGetGateway"];
         put?: never;
         post?: never;
@@ -1743,7 +1901,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Any gateway's selection */
+        /** A team or platform gateway's selection */
         get: operations["adminListGatewayCapabilities"];
         /**
          * Replace a platform gateway's selection (platform admins); If-Match is the gateway's revision
@@ -5070,7 +5228,7 @@ export interface components {
             credentials?: components["schemas"]["McpServerCredentialInput"][];
         };
         McpServerCreate: {
-            /** @description Unique across the platform, immutable */
+            /** @description Immutable. Personal slugs are unique per owner. Team and platform slugs are global. */
             slug: string;
             name: string;
             description?: string;
@@ -5581,17 +5739,71 @@ export interface components {
             };
         };
         CatalogServerDetail: {
+            /** @description Current catalog policy allows this person to use the server in a personal gateway. Individual capabilities and gateways still have their own checks. */
+            personalEligible?: boolean;
             server: components["schemas"]["CatalogServer"];
             capabilities: components["schemas"]["CatalogCapability"][];
         };
         /** @enum {string} */
-        GatewayOwnerKind: "team" | "platform";
+        GatewayOwnerKind: "personal" | "team" | "platform";
         /**
          * @description Clients see tools and prompts as {serverSlug}__{name}, resources as omp://{serverSlug}/{uri} and resource templates as omp://{serverSlug}/{uriTemplate}
          * @enum {string}
          */
         GatewayCapabilityKind: "tool" | "prompt" | "resource" | "resource_template";
+        PersonalGatewaySettings: {
+            creationEnabled: boolean;
+            /** Format: int32 */
+            perUserLimit: number;
+            personalCeiling: components["schemas"]["Sensitivity"];
+            /** @enum {string} */
+            defaultAudience: "everyone" | "managed";
+            namespace: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        CatalogAccess: {
+            visible: boolean;
+            /** @enum {string} */
+            audience: "everyone" | "managed" | "selected";
+            userIds: string[];
+            teamIds: string[];
+            groupNames: string[];
+            personal: boolean;
+            team: boolean;
+            platform: boolean;
+            sensitivity: components["schemas"]["Sensitivity"];
+            approvedSensitivity?: components["schemas"]["Sensitivity"];
+            /** Format: int64 */
+            revision: number;
+            /** @description True when using sensitivity and platform defaults. Set false to approve an override. */
+            inherited: boolean;
+        };
+        PersonalModeration: {
+            /** @enum {string} */
+            action: "suspend" | "release" | "delete";
+            reason: string;
+        };
+        PersonalInspectionPage: {
+            nextCursor?: string;
+            items: components["schemas"]["PersonalInspection"][];
+        };
+        PersonalInspection: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            ownerId: string;
+            ownerEmail: string;
+            slug: string;
+            name: string;
+            enabled: boolean;
+            suspensionReason?: string;
+            selections: string[];
+            /** Format: int64 */
+            revision: number;
+        };
         Gateway: {
+            suspensionReason?: string;
             /** Format: uuid */
             id: string;
             /**
@@ -5633,7 +5845,7 @@ export interface components {
             readonly accessRequestsEnabled?: boolean;
             /**
              * Format: int64
-             * @description Platform gateways' grants (0 for team gateways)
+             * @description Platform gateways' grants (0 for team and personal gateways)
              */
             grantCount: number;
             /** @description Record the arguments and results of calls through this gateway (redacted, truncated to 16 KiB per part; readable by a team gateway's team owners and admins and by platform staff). Calls are also captured when their server records them. Absent from servers before Phase 6. */
@@ -5654,12 +5866,21 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        PersonalGatewayAllowance: {
+            creationEnabled: boolean;
+            /** Format: int32 */
+            perUserLimit: number;
+            /** Format: int64 */
+            used: number;
+            personalCeiling: components["schemas"]["Sensitivity"];
+        };
         GatewayPage: {
+            allowance?: components["schemas"]["PersonalGatewayAllowance"];
             items: components["schemas"]["Gateway"][];
             nextCursor?: string | null;
         };
         GatewayCreate: {
-            /** @description Unique across the platform, immutable */
+            /** @description Immutable. Personal slugs are unique per owner. Team and platform slugs are global. */
             slug: string;
             name: string;
             description?: string;
@@ -5693,7 +5914,7 @@ export interface components {
          * @description sensitivity_exceeds_gateway: the server's sensitivity is above this gateway's ceiling (maxSensitivity); raise the ceiling or have the server lowered. sunset: the server is retired (its lifecycle is sunset, or its sunset date has passed) and is served by no gateway. curation_stale: the curated definition changed and requires owner review. server_disabled: its server is off. not_published: a catalog server left the catalog. not_approved / changed: the current definition isn't approved. gone: the server no longer lists it. team_archived: the team that owns its server, or the team gateway's own team, is archived (unarchiving restores it).
          * @enum {string}
          */
-        GatewayUnavailableReason: "server_disabled" | "not_published" | "not_approved" | "changed" | "gone" | "team_archived" | "curation_stale" | "sensitivity_exceeds_gateway" | "sunset";
+        GatewayUnavailableReason: "catalog_policy" | "server_disabled" | "not_published" | "not_approved" | "changed" | "gone" | "team_archived" | "curation_stale" | "sensitivity_exceeds_gateway" | "sunset";
         GatewayCapability: {
             fingerprint?: string;
             originalDefinition?: {
@@ -5917,7 +6138,7 @@ export interface components {
             group?: string;
         };
         /** @enum {string} */
-        MyGatewayAccess: "team_member" | "team_grant" | "user_grant" | "group_grant";
+        MyGatewayAccess: "personal_owner" | "team_member" | "team_grant" | "user_grant" | "group_grant";
         MyGateway: {
             /** Format: uuid */
             id: string;
@@ -6048,6 +6269,8 @@ export interface components {
             slug: string;
             name: string;
             exists: boolean;
+            /** @description True for an existing personal gateway without an admin management page. */
+            personal?: boolean;
         };
         CallPrincipal: {
             /**
@@ -7356,7 +7579,7 @@ export interface components {
             truncated: boolean;
         };
         /**
-         * @description team: the gateway's team (platform gateways are one row with key platform). day and hour are UTC buckets; hour allows at most 7 days.
+         * @description team: the gateway's team (platform and personal gateways share the historical key platform). day and hour are UTC buckets; hour allows at most 7 days.
          * @default day
          * @enum {string}
          */
@@ -7441,10 +7664,10 @@ export interface components {
             slug: string;
             name: string;
         };
-        /** @description Where the web app goes for an item (docs/admin-overview.md, Link targets). server: the server page (team page for members, Admin > Servers for platform staff); servers: the team's server list; review_queue: Admin > Publishing; gateways: Admin > Gateways (the team's Gateways when teamSlug is set); service_account / service_accounts: the team's service accounts; automation_tokens: Admin > Automation tokens; team_automation_tokens: the team's Settings > Automation tokens; auth_providers: Admin > Auth providers; usage: Admin > Usage; notification_settings: Admin > Notifications; team_notification_settings: the team's Settings > Notifications; service_connections: the team's Service accounts > Connections tab; account_connections: Account > Connections; account_api_keys: Account > API keys; approval: the private receipt page. */
+        /** @description Where the web app goes for an item (docs/admin-overview.md, Link targets). server: the server page (team page for members, Admin > Servers for platform staff); servers: the team's server list; review_queue: Admin > Publishing; personal_gateways: My gateways > Personal gateways. gateways: Admin > Gateways (the team's Gateways when teamSlug is set); service_account / service_accounts: the team's service accounts; automation_tokens: Admin > Automation tokens; team_automation_tokens: the team's Settings > Automation tokens; auth_providers: Admin > Auth providers; usage: Admin > Usage; notification_settings: Admin > Notifications; team_notification_settings: the team's Settings > Notifications; service_connections: the team's Service accounts > Connections tab; account_connections: Account > Connections; account_api_keys: Account > API keys; approval: the private receipt page. */
         LinkTarget: {
             /** @enum {string} */
-            type: "server" | "servers" | "review_queue" | "gateways" | "service_account" | "service_accounts" | "automation_tokens" | "team_automation_tokens" | "auth_providers" | "usage" | "notification_settings" | "audit_stream" | "team_notification_settings" | "service_connections" | "account_connections" | "account_api_keys" | "approval" | "access_request" | "access_requests";
+            type: "server" | "servers" | "review_queue" | "gateways" | "personal_gateways" | "service_account" | "service_accounts" | "automation_tokens" | "team_automation_tokens" | "auth_providers" | "usage" | "notification_settings" | "audit_stream" | "team_notification_settings" | "service_connections" | "account_connections" | "account_api_keys" | "approval" | "access_request" | "access_requests";
             /** @description The object's ID for singular types (server, service_account, approval) */
             id?: string;
             /** @description The team's slug, for team pages and for the team's server or service account */
@@ -11358,6 +11581,414 @@ export interface operations {
             428: components["responses"]["ErrorReply"];
         };
     };
+    adminGetPersonalGatewaySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get personal gateway defaults */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PersonalGatewaySettings"];
+                    };
+                };
+            };
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+        };
+    };
+    adminUpdatePersonalGatewaySettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412. */
+                "If-Match": components["parameters"]["IfMatchHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalGatewaySettings"];
+            };
+        };
+        responses: {
+            /** @description Update personal gateway defaults */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PersonalGatewaySettings"];
+                    };
+                };
+            };
+            400: components["responses"]["ErrorReply"];
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+            412: components["responses"]["ErrorReply"];
+            428: components["responses"]["ErrorReply"];
+        };
+    };
+    adminGetCatalogAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serverId: components["parameters"]["ServerIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get catalog visibility and gateway permissions */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogAccess"];
+                    };
+                };
+            };
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+        };
+    };
+    adminUpdateCatalogAccess: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412. */
+                "If-Match": components["parameters"]["IfMatchHeader"];
+            };
+            path: {
+                serverId: components["parameters"]["ServerIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogAccess"];
+            };
+        };
+        responses: {
+            /** @description Update catalog visibility and gateway permissions */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogAccess"];
+                    };
+                };
+            };
+            400: components["responses"]["ErrorReply"];
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+            412: components["responses"]["ErrorReply"];
+            428: components["responses"]["ErrorReply"];
+        };
+    };
+    adminInspectPersonalGateways: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring match */
+                q?: components["parameters"]["SearchParam"];
+                /** @description nextCursor from the previous page */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inspect personal gateways without granting client access */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PersonalInspectionPage"];
+                    };
+                };
+            };
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+        };
+    };
+    adminModeratePersonalGateway: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412. */
+                "If-Match": components["parameters"]["IfMatchHeader"];
+            };
+            path: {
+                gatewayId: components["parameters"]["GatewayIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalModeration"];
+            };
+        };
+        responses: {
+            200: components["responses"]["OkReply"];
+            400: components["responses"]["ErrorReply"];
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+            412: components["responses"]["ErrorReply"];
+            428: components["responses"]["ErrorReply"];
+        };
+    };
+    listPersonalGateways: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring match */
+                q?: components["parameters"]["SearchParam"];
+                /** @description nextCursor from the previous page */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["LimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of gateways ordered by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GatewayPage"];
+                    };
+                };
+            };
+            404: components["responses"]["ErrorReply"];
+        };
+    };
+    createPersonalGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Gateway"];
+                    };
+                };
+            };
+            400: components["responses"]["ErrorReply"];
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+            409: components["responses"]["ErrorReply"];
+        };
+    };
+    getPersonalGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gatewayId: components["parameters"]["GatewayIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gateway */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Gateway"];
+                    };
+                };
+            };
+            404: components["responses"]["ErrorReply"];
+        };
+    };
+    deletePersonalGateway: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gatewayId: components["parameters"]["GatewayIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OkReply"];
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+        };
+    };
+    updatePersonalGateway: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412. */
+                "If-Match": components["parameters"]["IfMatchHeader"];
+            };
+            path: {
+                gatewayId: components["parameters"]["GatewayIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated gateway */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Gateway"];
+                    };
+                };
+            };
+            400: components["responses"]["ErrorReply"];
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+            412: components["responses"]["ErrorReply"];
+            428: components["responses"]["ErrorReply"];
+        };
+    };
+    listPersonalGatewayCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gatewayId: components["parameters"]["GatewayIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Selection */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GatewayCapabilities"];
+                    };
+                };
+            };
+            404: components["responses"]["ErrorReply"];
+        };
+    };
+    setPersonalGatewayCapabilities: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The resource's revision, as returned in ETag (for example "3"). Missing returns 428; stale returns 412. */
+                "If-Match": components["parameters"]["IfMatchHeader"];
+            };
+            path: {
+                gatewayId: components["parameters"]["GatewayIdParam"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayCapabilitiesUpdate"];
+            };
+        };
+        responses: {
+            /** @description The new selection */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GatewayCapabilities"];
+                    };
+                };
+            };
+            400: components["responses"]["ErrorReply"];
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+            409: components["responses"]["ErrorReply"];
+            412: components["responses"]["ErrorReply"];
+            422: components["responses"]["ErrorReply"];
+            428: components["responses"]["ErrorReply"];
+        };
+    };
+    listPersonalGatewayOptions: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring match */
+                q?: components["parameters"]["SearchParam"];
+                kind?: components["parameters"]["GatewayOptionKindParam"];
+                /** @description Only this MCP server's capabilities (server ID) */
+                server?: components["parameters"]["GatewayOptionServerParam"];
+                /** @description nextCursor from the previous page */
+                cursor?: components["parameters"]["CursorParam"];
+                limit?: components["parameters"]["GatewayOptionLimitParam"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["GatewayOptionPageReply"];
+            400: components["responses"]["ErrorReply"];
+            403: components["responses"]["ErrorReply"];
+            404: components["responses"]["ErrorReply"];
+        };
+    };
     listTeamGateways: {
         parameters: {
             query?: {
@@ -11647,7 +12278,8 @@ export interface operations {
             query?: {
                 /** @description Case-insensitive substring match */
                 q?: components["parameters"]["SearchParam"];
-                ownerKind?: components["schemas"]["GatewayOwnerKind"];
+                /** @description Filter shared gateways by team or platform. Personal gateways are excluded. */
+                ownerKind?: "team" | "platform";
                 /** @description Team slug or ID (team gateways of that team) */
                 team?: string;
                 /** @description nextCursor from the previous page */

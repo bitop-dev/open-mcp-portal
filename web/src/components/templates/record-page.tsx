@@ -45,15 +45,14 @@ export function useRecordParam(param = RECORD_PARAM) {
           out.set(param, next);
           return out;
         },
-        { replace: false },
+        { replace: false, state: { takeover: { param, id: next } } },
       );
-      openedHere.add(next);
     },
     [param, setParams],
   );
   const close = useCallback(() => {
-    if (id && openedHere.has(id)) {
-      openedHere.delete(id);
+    const opened = router.state.location.state.takeover;
+    if (id && opened?.param === param && opened.id === id) {
       // The router's history (the browser's in the app, a memory history in tests).
       router.history.back();
       return;
@@ -62,9 +61,6 @@ export function useRecordParam(param = RECORD_PARAM) {
   }, [id, navigate, param, router]);
   return { id, open, close };
 }
-
-// Records opened by open() in this page session (their history entry is ours to pop).
-const openedHere = new Set<string>();
 
 /** A titled card on a record page; `hidden` leaves it out (e.g. an action the viewer can't run). */
 export type RecordSection = { title: ReactNode; content: ReactNode; id?: string; hidden?: boolean };

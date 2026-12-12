@@ -247,6 +247,10 @@ func loadRule(ctx context.Context, q *dbgen.Queries, row dbgen.ApprovalRule) (Ru
 	if err != nil {
 		return Rule{}, err
 	}
+	return ruleWithApprovers(row, selectors)
+}
+
+func ruleWithApprovers(row dbgen.ApprovalRule, selectors []dbgen.ApprovalRuleApprover) (Rule, error) {
 	r := Rule{ID: row.ID, TeamID: pointer(row.TeamID), Revision: row.Revision, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, RuleInput: RuleInput{Name: row.Name, TargetKind: row.TargetKind, TargetID: row.TargetID, CapabilityID: pointer(row.CapabilityID), Classes: row.Classes, Enabled: row.Enabled, PendingMinutes: row.PendingMinutes, ValidMinutes: row.ValidMinutes, AllowServiceAccountAdmins: row.AllowServiceAccountAdmins, Approvers: []Selector{}}}
 	for _, a := range selectors {
 		r.Approvers = append(r.Approvers, Selector{Kind: a.Kind, UserID: pointer(a.UserID), GroupName: a.GroupName})

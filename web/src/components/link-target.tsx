@@ -45,6 +45,7 @@ export const linkTargets: Record<LinkType, Resolver> = {
     route: "/approvals/$approvalId",
     element: ({ id }) => id ? <Link to="/approvals/$approvalId" params={{ approvalId: id }} /> : null,
   },
+  personal_gateways: { route: "/gateways/personal", element: () => <Link to="/gateways/personal" /> },
   gateways: {
     route: "/admin/gateways",
     // A team's own gateways when a team is named (a governance notice for a team gateway), else Admin's.

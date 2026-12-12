@@ -95,7 +95,7 @@ WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 mi
 
 -- name: ListUserOAuthGrants :many
 -- A person's active grants, newest first, with each gateway.
-SELECT sqlc.embed(gr), g.slug AS gateway_slug, g.name AS gateway_name
+SELECT sqlc.embed(gr), g.slug AS gateway_slug, g.name AS gateway_name, (g.owner_user_id IS NOT NULL)::bool AS gateway_personal
 FROM oauth_grants gr
 JOIN gateways g ON g.id = gr.gateway_id
 WHERE gr.user_id = $1 AND gr.revoked_at IS NULL

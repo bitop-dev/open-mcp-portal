@@ -413,3 +413,22 @@ func schemas(id string) any {
 	}
 	return nil
 }
+
+// Both membership queries order by owner ID first. Index contiguous spans
+// without copying potentially large membership lists or changing their order.
+func byOwner[T any](rows []T, owner func(T) uuid.UUID) map[uuid.UUID][]T {
+	var index map[uuid.UUID][]T
+	if len(rows) > 0 {
+		index = make(map[uuid.UUID][]T)
+	}
+	for len(rows) > 0 {
+		id := owner(rows[0])
+		end := 1
+		for end < len(rows) && owner(rows[end]) == id {
+			end++
+		}
+		index[id] = rows[:end:end]
+		rows = rows[end:]
+	}
+	return index
+}

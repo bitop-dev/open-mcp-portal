@@ -63,7 +63,7 @@ export function GatewayOverviewTab({ gateway, scope }: Props) {
               ...(gateway.effectiveRateLimitPerMinute !== undefined
                 ? [{ label: "Rate limit", value: `${rateText(gateway.effectiveRateLimitPerMinute)}${gateway.rateLimitPerMinute === null ? " (inherited)" : ""}` }]
                 : []),
-              ...(gateway.capturePayloads !== undefined
+              ...(scope.kind !== "personal" && gateway.capturePayloads !== undefined
                 ? [{ label: "Call contents", value: gateway.capturePayloads ? <CaptureBadge label="Recorded" /> : "Not recorded (metadata only)" }]
                 : []),
               { label: "Created", value: <Time value={gateway.createdAt} /> },
@@ -72,7 +72,7 @@ export function GatewayOverviewTab({ gateway, scope }: Props) {
           />
         </div>
       </Card>
-      <Connect gateway={gateway} scope={scope} />
+      {scope.kind !== "personal" && <Connect gateway={gateway} scope={scope} />}
     </>
   );
 }

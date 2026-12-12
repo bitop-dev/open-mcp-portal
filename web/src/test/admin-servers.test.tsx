@@ -23,6 +23,14 @@ const routes = (role: "platform_admin" | "platform_auditor" = "platform_admin", 
 });
 
 describe("Admin → MCP servers", () => {
+  it("lets admins register a server under an active team they manage", async () => {
+    const u = userEvent.setup();
+    mockApi({ ...routes(), ...shellRoutes("platform_admin", "owner") });
+    renderApp("/admin/servers");
+    await u.click(await screen.findByRole("button", { name: "Add MCP server" }));
+    expect(await screen.findByRole("menuitem", { name: team.name })).toHaveAttribute("href", `/teams/${team.slug}/servers?form=new`);
+  });
+
   it("lists every team's servers with the number waiting for review, and filters on the server", async () => {
     const u = userEvent.setup();
     const calls = mockApi(routes());

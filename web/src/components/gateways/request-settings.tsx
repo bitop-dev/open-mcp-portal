@@ -1,3 +1,4 @@
+import { isUUID } from "@/lib/validation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -42,7 +43,7 @@ function Editor({ gatewayId, settings, readOnly }: { gatewayId: string; settings
   const submit = () => {
     if (sending.current || busy || readOnly || conflict) return;
     const ids = stewards.split("\n").map((s) => s.trim()).filter(Boolean);
-    if (ids.length > 50 || new Set(ids.map((s) => s.toLowerCase())).size !== ids.length || ids.some((s) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s))) {
+    if (ids.length > 50 || new Set(ids.map((s) => s.toLowerCase())).size !== ids.length || ids.some((s) => !isUUID(s))) {
       setValidation("Name at most 50 distinct active user UUIDs, one per line.");
       return;
     }

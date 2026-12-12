@@ -1,9 +1,9 @@
 -- Gateways, their selected capabilities and grants (internal/gateways).
 
 -- name: InsertGateway :one
-INSERT INTO gateways (id, slug, name, description, owner_kind, team_id, enabled, capture_payloads, rate_limit_per_minute,
+INSERT INTO gateways (id, slug, name, description, owner_kind, team_id, owner_user_id, enabled, capture_payloads, rate_limit_per_minute,
                       created_by, updated_by, max_sensitivity)
-VALUES (@id, @slug, @name, @description, @owner_kind, sqlc.narg(team_id), @enabled, @capture_payloads,
+VALUES (@id, @slug, @name, @description, @owner_kind, sqlc.narg(team_id), sqlc.narg(owner_user_id), @enabled, @capture_payloads,
         sqlc.narg(rate_limit_per_minute), @created_by, @created_by, @max_sensitivity)
 RETURNING *;
 
@@ -12,6 +12,12 @@ SELECT * FROM gateways WHERE id = $1;
 
 -- name: GetGatewayBySlug :one
 SELECT * FROM gateways WHERE slug = $1;
+
+-- name: GetPersonalGateway :one
+SELECT * FROM gateways WHERE id = @id AND owner_user_id = @owner_user_id;
+
+-- name: LockPersonalGateway :one
+SELECT * FROM gateways WHERE id = @id AND owner_user_id = @owner_user_id FOR UPDATE;
 
 -- name: LockGateway :one
 SELECT * FROM gateways WHERE id = $1 FOR UPDATE;
@@ -38,7 +44,9 @@ DELETE FROM gateways WHERE id = $1;
 SELECT sqlc.embed(g), COALESCE(t.slug, '')::text AS team_slug, COALESCE(t.name, '')::text AS team_name
 FROM gateways g
 LEFT JOIN teams t ON t.id = g.team_id
-WHERE (sqlc.narg(team_id)::uuid IS NULL OR g.team_id = sqlc.narg(team_id)::uuid)
+WHERE (g.owner_user_id = sqlc.narg(owner_user_id)::uuid
+       OR (sqlc.narg(owner_user_id)::uuid IS NULL AND g.owner_user_id IS NULL))
+  AND (sqlc.narg(team_id)::uuid IS NULL OR g.team_id = sqlc.narg(team_id)::uuid)
   AND (sqlc.narg(owner_kind)::text IS NULL OR g.owner_kind = sqlc.narg(owner_kind)::text)
   AND (sqlc.narg(search)::text IS NULL
        OR g.name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
@@ -76,6 +84,7 @@ SELECT g.id AS gateway_id,
                            AND NOT (s.lifecycle = 'sunset' OR (s.sunset_at IS NOT NULL AND s.sunset_at <= clock_timestamp()))
                            AND (CASE s.sensitivity WHEN 'public' THEN 0 WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END)
                                <= (CASE g.max_sensitivity WHEN 'public' THEN 0 WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END)
+                           AND public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',g.owner_kind,g.owner_user_id,g.team_id,true)
                            AND ((g.owner_kind = 'team' AND s.team_id = g.team_id)
                                 OR (s.publish_state = 'published' AND c.approved_fingerprint = c.fingerprint)), false)
        )::bigint AS unavailable_count,
@@ -86,23 +95,31 @@ LEFT JOIN teams gt ON gt.id = g.team_id
 WHERE g.id = ANY(@ids::uuid[]);
 
 -- name: ListGatewaySelection :many
--- A gateway's selected capabilities with their servers and the servers'
+-- Selected capabilities across one or more gateways with their servers and the servers'
 -- teams, ordered by server and name (tools, prompts, resources, templates).
-SELECT sqlc.embed(c), sqlc.embed(s), sqlc.embed(gc), t.slug AS team_slug, t.name AS team_name, t.status AS team_status
+SELECT sqlc.embed(c), sqlc.embed(s), sqlc.embed(gc),
+       public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',g.owner_kind,COALESCE(g.owner_user_id,sqlc.narg(viewer)::uuid),
+         CASE WHEN @managing::bool THEN g.team_id ELSE sqlc.narg(service_team)::uuid END,@managing::bool)::boolean AS policy_allowed,
+       t.slug AS team_slug, t.name AS team_name, t.status AS team_status
 FROM gateway_capabilities gc
+JOIN gateways g ON g.id = gc.gateway_id
 JOIN mcp_capabilities c ON c.id = gc.capability_id
 JOIN mcp_servers s ON s.id = c.server_id
 JOIN teams t ON t.id = s.team_id
-WHERE gc.gateway_id = @gateway_id
-ORDER BY s.name, s.id,
+WHERE gc.gateway_id = ANY(@gateway_ids::uuid[])
+ORDER BY gc.gateway_id, s.name, s.id,
          CASE c.kind WHEN 'tool' THEN 0 WHEN 'prompt' THEN 1 WHEN 'resource' THEN 2 ELSE 3 END, c.name;
 
 -- name: GetGatewaySelectionItem :many
 -- One selected capability of a gateway, exactly as ListGatewaySelection
 -- returns it (no row: not selected). A call re-checks its one tool with this
 -- instead of reading the whole selection again.
-SELECT sqlc.embed(c), sqlc.embed(s), sqlc.embed(gc), t.slug AS team_slug, t.name AS team_name, t.status AS team_status
+SELECT sqlc.embed(c), sqlc.embed(s), sqlc.embed(gc),
+       public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',g.owner_kind,COALESCE(g.owner_user_id,sqlc.narg(viewer)::uuid),
+         CASE WHEN @managing::bool THEN g.team_id ELSE sqlc.narg(service_team)::uuid END,@managing::bool)::boolean AS policy_allowed,
+       t.slug AS team_slug, t.name AS team_name, t.status AS team_status
 FROM gateway_capabilities gc
+JOIN gateways g ON g.id = gc.gateway_id
 JOIN mcp_capabilities c ON c.id = gc.capability_id
 JOIN mcp_servers s ON s.id = c.server_id
 JOIN teams t ON t.id = s.team_id
@@ -142,6 +159,7 @@ FROM mcp_capabilities c
 JOIN mcp_servers s ON s.id = c.server_id
 JOIN teams t ON t.id = s.team_id
 WHERE c.kind IN ('tool', 'prompt', 'resource', 'resource_template') AND c.gone_at IS NULL AND s.enabled AND t.status = 'active'
+  AND public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',@gateway_kind::text,sqlc.narg(viewer)::uuid,sqlc.narg(team_id)::uuid,true)
   AND (c.kind <> 'resource_template' OR c.name ~ '^([^{}]|\{\+?[A-Za-z0-9_]([A-Za-z0-9_.]|%[0-9A-Fa-f]{2})*\})*$')
   AND ((sqlc.narg(team_id)::uuid IS NOT NULL AND s.team_id = sqlc.narg(team_id)::uuid)
        OR (s.publish_state = 'published' AND c.approved_fingerprint = c.fingerprint))
@@ -230,7 +248,8 @@ FROM gateways g
 LEFT JOIN teams t ON t.id = g.team_id
 LEFT JOIN team_members m ON g.owner_kind = 'team' AND m.team_id = g.team_id AND m.user_id = @user_id
 WHERE g.enabled
-  AND ((g.owner_kind = 'team' AND m.user_id IS NOT NULL AND t.status = 'active')
+  AND ((g.owner_kind = 'personal' AND g.owner_user_id = @user_id)
+       OR (g.owner_kind = 'team' AND m.user_id IS NOT NULL AND t.status = 'active')
        OR (g.owner_kind = 'platform' AND EXISTS (
             SELECT 1 FROM gateway_grants gg
             WHERE gg.gateway_id = g.id

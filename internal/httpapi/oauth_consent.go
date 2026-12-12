@@ -154,7 +154,7 @@ func (a *api) writeGrants(w http.ResponseWriter, r *http.Request, grants []oauth
 		c := oauth.GrantClient(gr)
 		return apitypes.OAuthGrant{Id: gr.ID, Client: toAPIClientInfo(c, trusted[c.ID]), CreatedAt: gr.CreatedAt, LastUsedAt: gr.LastUsedAt,
 			ExpiresAt: a.OAuth.GrantExpiry(gr), ToolScope: toAPIToolScope(toolscope.JSON(toolscope.OAuthStored(gr.ToolScope))),
-			Gateway: apitypes.CallRef{Id: gr.GatewayID, Slug: g.GatewaySlug, Name: g.GatewayName, Exists: true}}
+			Gateway: apitypes.CallRef{Id: gr.GatewayID, Slug: g.GatewaySlug, Name: g.GatewayName, Exists: true, Personal: g.GatewayPersonal}}
 	})
 }
 

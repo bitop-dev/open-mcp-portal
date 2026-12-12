@@ -108,7 +108,15 @@ export const teamGatewayQuery = (team: string, gatewayId: string) =>
 /** The query key prefix of every gateway in Admin. */
 export const adminGatewaysKey = ["admin", "gateways"];
 
-/** Any gateway (platform admins and auditors). */
+export const personalGatewaysKey = ["my", "personal-gateways"];
+
+export const personalGatewayQuery = (gatewayId: string) =>
+  queryOptions({
+    queryKey: [...personalGatewaysKey, gatewayId],
+    queryFn: async () => unwrap(await api.GET("/v1/me/personal-gateways/{gatewayId}", { params: { path: { gatewayId } } })),
+  });
+
+/** Team and platform gateways (platform admins and auditors). */
 export const adminGatewayQuery = (gatewayId: string) =>
   queryOptions({
     queryKey: [...adminGatewaysKey, gatewayId],

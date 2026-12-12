@@ -10,7 +10,6 @@ import { Link } from "@tanstack/react-router";
 import { Settings, UserPlus } from "lucide-react";
 import { RoleBadge } from "../../../components/role-badge";
 import { PageActions } from "../../../components/templates/page-actions";
-import { requestIntent } from "../../../lib/intents";
 import { terms } from "../../../lib/terms";
 import { useCurrentUser } from "../../../session";
 import { Alert } from "@/components/ui/alert/alert";
@@ -49,7 +48,7 @@ export function TeamOverviewPage() {
             secondary={[{ label: terms.teamSettings, icon: <Settings aria-hidden />, render: <Link to="/teams/$team/settings" params={{ team: slug }} /> }]}
             primary={
               isManager && !archived ? (
-                <Button render={<Link to="/teams/$team/settings" params={{ team: slug }} />} onClick={() => requestIntent("add-member")}>
+                <Button render={<Link to="/teams/$team/settings" params={{ team: slug }} state={{ intent: "add-member" }} />}>
                   <UserPlus aria-hidden /> Add member
                 </Button>
               ) : undefined

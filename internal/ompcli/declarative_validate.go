@@ -224,11 +224,13 @@ func validatePlatformLimits(p *problems, limits map[string]PlatformLimit) {
 			p.add("limits.%s is not a rate-limit key", k)
 		}
 		l := limits[k]
-		for name, v := range map[string]*int64{"default": l.Default, "ceiling": l.Ceiling} {
+		check := func(name string, v *int64) {
 			if v != nil && !validLimit(*v) {
 				p.add("limits.%s.%s must be between 1 and 1000000, or null", k, name)
 			}
 		}
+		check("default", l.Default)
+		check("ceiling", l.Ceiling)
 		if l.Default != nil && l.Ceiling != nil && *l.Default > *l.Ceiling {
 			p.add("limits.%s: default is above the ceiling", k)
 		}

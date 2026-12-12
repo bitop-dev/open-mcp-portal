@@ -21,3 +21,7 @@ export function emailProblem(email: string) {
   if (!looksLikeEmail(v)) return "Enter an email address like name@example.org.";
   return undefined;
 }
+
+export function isUUID(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}

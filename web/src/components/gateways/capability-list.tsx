@@ -35,24 +35,23 @@ type Props = {
   availability?: boolean;
   /** Show the minimum role (team gateways). */
   roles?: boolean;
+  personal?: boolean;
   /** The person's own view: whether their connection covers each capability that needs an account. */
   connections?: boolean;
   onCurate?: (cap: GatewayCapability) => void;
   onInspect?: (cap: GatewayCapability) => void;
 };
 
-export function CapabilityList({ items, availability = true, roles = false, connections = false, onCurate, onInspect }: Props) {
+export function CapabilityList({ items, availability = true, roles = false, personal = false, connections = false, onCurate, onInspect }: Props) {
   return (
     <div className={g.stack}>
       {groupBy(items, (c) => c.serverId).map(([id, caps]) => {
-        const first = caps[0]!;
+        const first = caps.find((cap) => cap.available || cap.fingerprint) ?? caps[0]!;
         return (
           <section key={id} className={g.group} aria-labelledby={`server-${id}`}>
             <h3 id={`server-${id}`} className={g.groupHead}>
               {first.serverName}
-              <span className={g.groupMeta}>
-                {first.serverSlug} · {first.teamSlug}
-              </span>
+              {first.teamSlug && <span className={g.groupMeta}>{first.serverSlug} · {first.teamSlug}</span>}
             </h3>
             <ul className={g.list}>
               {caps.map((c) => (
@@ -61,8 +60,8 @@ export function CapabilityList({ items, availability = true, roles = false, conn
                   cap={c}
                   side={
                     <>
-                      <RowBadges cap={c} availability={availability} roles={roles} connections={connections} />
-                      {onCurate && c.kind === "tool" && (
+                      <RowBadges personal={personal} cap={c} availability={availability} roles={roles} connections={connections} />
+                      {onCurate && c.kind === "tool" && (c.available || c.fingerprint) && (
                         <Button size="sm" variant="secondary" onClick={() => onCurate(c)}>
                           Curate {c.exposedName}
                         </Button>
@@ -84,7 +83,7 @@ export function CapabilityList({ items, availability = true, roles = false, conn
   );
 }
 
-function RowBadges({ cap, availability, roles, connections }: { cap: GatewayCapability; availability: boolean; roles: boolean; connections: boolean }) {
+function RowBadges({ cap, availability, roles, connections, personal }: { personal: boolean; cap: GatewayCapability; availability: boolean; roles: boolean; connections: boolean }) {
   return (
     <>
       <Badge size="sm" variant="outline">
@@ -92,7 +91,7 @@ function RowBadges({ cap, availability, roles, connections }: { cap: GatewayCapa
       </Badge>
       <ClassificationBadges cap={cap} />
       {cap.curation && <Badge size="sm" tone="info">Edited for this gateway</Badge>}
-      {cap.requires && <RequiresBadge req={cap.requires} note={connections ? undefined : serviceAccountsCant} />}
+      {cap.requires && <RequiresBadge req={cap.requires} note={connections || personal ? undefined : serviceAccountsCant} />}
       {cap.serverCapturesPayloads && <CaptureBadge label={connections ? "Records what you send" : "Server records contents"} />}
       {cap.requires &&
         connections &&

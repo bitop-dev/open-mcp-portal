@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -155,11 +156,24 @@ func TestAccessRequestsTeamAuthorityAndRevokedSteward(t *testing.T) {
 		}
 	}
 	r := requestAccess(t, e.owner, g, &team)
+	checkReview := func(canDecide bool) {
+		t.Helper()
+		var page struct{ Items []gateways.AccessRequest }
+		var detail gateways.AccessRequest
+		if code := e.editor.get("/v1/me/access-requests?view=review", &page); code != 200 || len(page.Items) != 1 {
+			t.Fatalf("team review = %d %+v", code, page)
+		}
+		if code := e.editor.get(accessPath(r), &detail); code != 200 || detail.CanDecide != canDecide || !reflect.DeepEqual(page.Items[0], detail) {
+			t.Fatalf("team review diverged: %d list=%+v detail=%+v", code, page.Items[0], detail)
+		}
+	}
+	checkReview(true)
 	if _, err := e.app.Pool.Exec(context.Background(), `UPDATE team_members SET role='member' WHERE team_id=$1 AND user_id=$2`, team, e.owner.me.User.Id); err != nil {
 		t.Fatal(err)
 	}
 	code, ec := e.admin.call("POST", accessPath(r)+"/decision", map[string]any{"decision": "approve"}, nil, nil)
 	mustCode(t, "lost team authority", code, ec, 403, "")
+	checkReview(false)
 	if _, err := e.app.Pool.Exec(context.Background(), `UPDATE team_members SET role='owner' WHERE team_id=$1 AND user_id=$2`, team, e.owner.me.User.Id); err != nil {
 		t.Fatal(err)
 	}

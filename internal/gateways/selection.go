@@ -130,6 +130,7 @@ type Selected struct {
 	BaseFingerprint     *string
 	CuratedBy           uuid.NullUUID
 	CuratedAt           *time.Time
+	BaseAvailable       bool // availability before applying this gateway’s curation
 	Available           bool
 	Reason              string // when not Available
 	// Requires is the capability's effective user-authorization
@@ -157,11 +158,16 @@ func gatewayTeamArchived(ctx context.Context, q *dbgen.Queries, g dbgen.Gateway)
 }
 
 func selection(ctx context.Context, q *dbgen.Queries, g dbgen.Gateway) ([]Selected, error) {
+	return selectionFor(ctx, q, g, dbgen.ListGatewaySelectionParams{Managing: true})
+}
+
+func selectionFor(ctx context.Context, q *dbgen.Queries, g dbgen.Gateway, params dbgen.ListGatewaySelectionParams) ([]Selected, error) {
 	ownArchived, err := gatewayTeamArchived(ctx, q, g)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.ListGatewaySelection(ctx, g.ID)
+	params.GatewayIds = []uuid.UUID{g.ID}
+	rows, err := q.ListGatewaySelection(ctx, params)
 	if err != nil {
 		return nil, err
 	}
@@ -191,16 +197,27 @@ func selected(ctx context.Context, q *dbgen.Queries, g dbgen.Gateway, ownArchive
 			return nil, err
 		}
 	}
+	return selectedWithProviders(g, ownArchived, rows, ps), nil
+}
+
+func selectedWithProviders(g dbgen.Gateway, ownArchived bool, rows []dbgen.ListGatewaySelectionRow, ps registry.Providers) []Selected {
 	out := make([]Selected, len(rows))
 	for i, r := range rows {
 		ok, reason := Availability(g, r.McpCapability, r.McpServer,
 			Archived{GatewayTeam: ownArchived, ServerTeam: r.TeamStatus != teams.StatusActive})
+		if ok && !r.PolicyAllowed {
+			ok, reason = false, "catalog_policy"
+		}
 		out[i] = Selected{Capability: r.McpCapability, Server: r.McpServer, TeamSlug: r.TeamSlug, TeamName: r.TeamName,
-			MinRole: r.GatewayCapability.MinTeamRole, ExposedName: Exposed(r.McpCapability.Kind, r.McpServer.Slug, r.McpCapability.Name), Available: ok, Reason: reason,
+			MinRole: r.GatewayCapability.MinTeamRole, ExposedName: Exposed(r.McpCapability.Kind, r.McpServer.Slug, r.McpCapability.Name), BaseAvailable: ok, Available: ok, Reason: reason,
 			Requires: registry.EffectiveFor(r.McpServer, r.McpCapability, ps)}
 		applyCuration(&out[i], r.GatewayCapability)
+		// A personal owner can review stale policy only after catalog approval.
+		if g.OwnerKind == OwnerPersonal && !ok {
+			out[i].Reason = reason
+		}
 	}
-	return out, nil
+	return out
 }
 
 // Option is a capability a gateway may select.
@@ -238,9 +255,9 @@ type OptionCursor struct {
 	ID         uuid.UUID
 }
 
-// options lists what a gateway of teamID (uuid.Nil: a platform gateway) may
+// options lists what a gateway of teamID (uuid.Nil: catalog only) may
 // select; ids narrows to those capabilities (and ignores p).
-func options(ctx context.Context, q *dbgen.Queries, teamID uuid.UUID, p OptionParams, ids []uuid.UUID) ([]Option, error) {
+func options(ctx context.Context, q *dbgen.Queries, teamID uuid.UUID, owner uuid.NullUUID, p OptionParams, ids []uuid.UUID) ([]Option, error) {
 	qp := dbgen.ListGatewayOptionsParams{Kind: p.Kind, PageSize: p.Limit, Ids: []uuid.UUID{}}
 	if qp.PageSize <= 0 {
 		qp.PageSize = DefaultOptionPage
@@ -261,6 +278,13 @@ func options(ctx context.Context, q *dbgen.Queries, teamID uuid.UUID, p OptionPa
 	}
 	if ids != nil {
 		qp = dbgen.ListGatewayOptionsParams{TeamID: qp.TeamID, ByIds: true, Ids: ids, PageSize: int32(len(ids))}
+	}
+	qp.GatewayKind = OwnerPlatform
+	if teamID != uuid.Nil {
+		qp.GatewayKind = OwnerTeam
+	} else if owner.Valid {
+		qp.GatewayKind = OwnerPersonal
+		qp.Viewer = owner
 	}
 	rows, err := q.ListGatewayOptions(ctx, qp)
 	if err != nil {
@@ -303,13 +327,13 @@ func (s *Service) TeamSelection(ctx context.Context, a authz.Actor, ref string, 
 	return Selection{Revision: g.Revision, Items: items}, err
 }
 
-// AdminSelection returns any gateway's selection (platform admins and
+// AdminSelection returns a platform or team gateway's selection (platform admins and
 // auditors).
 func (s *Service) AdminSelection(ctx context.Context, a authz.Actor, id uuid.UUID) (Selection, error) {
 	if !a.CanReadPlatform() {
 		return Selection{}, errPlatformRead
 	}
-	g, err := getGateway(ctx, s.q, id, false)
+	g, err := managedGateway(ctx, s.q, id, false)
 	if err != nil {
 		return Selection{}, err
 	}
@@ -330,7 +354,7 @@ func (s *Service) TeamOptions(ctx context.Context, a authz.Actor, ref string, p 
 	if err := checkKind(p.Kind); err != nil {
 		return nil, err
 	}
-	return options(ctx, s.q, ta.team.ID, p, nil)
+	return options(ctx, s.q, ta.team.ID, uuid.NullUUID{}, p, nil)
 }
 
 // AdminOptions lists what platform gateways may select (platform admins
@@ -342,7 +366,7 @@ func (s *Service) AdminOptions(ctx context.Context, a authz.Actor, p OptionParam
 	if err := checkKind(p.Kind); err != nil {
 		return nil, err
 	}
-	return options(ctx, s.q, uuid.Nil, p, nil)
+	return options(ctx, s.q, uuid.Nil, uuid.NullUUID{}, p, nil)
 }
 
 // SelectionInput is one capability of a new selection.
@@ -384,7 +408,7 @@ func (s *Service) AdminSetSelection(ctx context.Context, a authz.Actor, id uuid.
 	}
 	var out Selection
 	err := store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		g, err := getGateway(ctx, q, id, true)
+		g, err := managedGateway(ctx, q, id, true)
 		if err != nil {
 			return err
 		}
@@ -412,7 +436,7 @@ const (
 // for each (details.reasons).
 func notSelectable(ctx context.Context, q *dbgen.Queries, refused []uuid.UUID) error {
 	reasons := map[string]string{}
-	msg := "Some capabilities can't be selected for this gateway: another team's private server, not approved, gone, or unknown"
+	msg := "Some capabilities can't be selected for this gateway: catalog policy, another team's private server, not approved, gone, or unknown"
 	for _, id := range refused {
 		reasons[id.String()] = NotSelectableNotOffered
 		c, err := q.GetCapability(ctx, id)
@@ -517,7 +541,7 @@ func setSelection(ctx context.Context, q *dbgen.Queries, a authz.Actor, g dbgen.
 	}
 	e := a.Audit("gateway.capabilities_set", "gateway", g.ID.String())
 	e.TeamID, e.Before, e.After = teamOf(g), map[string]any{"capabilities": audited(before)}, map[string]any{"capabilities": audited(after)}
-	e.Metadata = map[string]any{"name": g.Name, "added": len(added), "removed": len(before) + len(added) - len(items), "count": len(items)}
+	e.Metadata = map[string]any{"name": g.Name, "ownerKind": g.OwnerKind, "added": len(added), "removed": len(before) + len(added) - len(items), "count": len(items)}
 	if err := audit.Record(ctx, q, e); err != nil {
 		return Selection{}, err
 	}

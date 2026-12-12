@@ -12,14 +12,14 @@ import { CreateGatewayForm } from "@/components/gateways/create-gateway-form";
 import { gatewayColumns } from "@/components/gateways/gateway-columns";
 import { type Gateway, whatIsAPlatformGateway } from "@/components/gateways/labels";
 import { useFormParam } from "@/components/templates/form-page";
-import { ListPage, useListFilters } from "@/components/templates/list-page";
+import { remoteSelect, ListPage, useListFilters } from "@/components/templates/list-page";
 import { Button } from "@/components/ui/button/button";
 import type { Facet } from "@/components/ui/filter-bar/filter-bar";
 import { NARROW_QUERY, useMediaQuery } from "@/lib/bitop-utils";
 import { terms } from "@/lib/terms";
 import { one, useDebounced, useIsPlatformAdmin } from "../hooks";
 
-type OwnerKind = Schemas["GatewayOwnerKind"];
+type OwnerKind = Exclude<Schemas["GatewayOwnerKind"], "personal">;
 
 /** The teams as filter options (the first 200). */
 export function useTeamOptions() {
@@ -41,7 +41,7 @@ export function AdminGatewaysPage() {
         { value: "team", label: "Team" },
       ],
     },
-    { id: "team", label: "Team", type: "select", placeholder: "Any team", options: teams.data ?? [] },
+    remoteSelect("team", "Team", "Any team", teams.data ?? []),
   ];
   const { values, query } = useListFilters(facets);
   const narrow = useMediaQuery(NARROW_QUERY);
@@ -70,8 +70,8 @@ export function AdminGatewaysPage() {
         title={terms.gateways}
         description={
           isAdmin
-            ? "Every gateway on the platform. Create platform gateways and grant them to teams, people or SSO groups; team gateways belong to their teams, and you can switch them off."
-            : "Every gateway on the platform: the teams' own and the platform gateways shared with teams, people or SSO groups."
+            ? "Manage platform gateways and their grants. You can also switch team gateways on or off."
+            : "Team gateways and platform gateways shared with teams, people or SSO groups."
         }
         primaryAction={create}
         caption={terms.gateways}

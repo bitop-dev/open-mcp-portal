@@ -151,7 +151,8 @@ WHERE (sqlc.narg(team_id)::uuid IS NULL OR s.team_id = sqlc.narg(team_id)::uuid)
        OR EXISTS (SELECT 1 FROM auth_providers b WHERE b.server_id = s.id AND b.link_provider_id = sqlc.narg(provider_id)::uuid))
   AND (sqlc.narg(auth_mode)::text IS NULL OR s.auth_mode = sqlc.narg(auth_mode)::text
        OR (sqlc.narg(auth_mode)::text = 'static_header' AND s.auth_mode = 'none' AND s.auth_header_name IS NOT NULL))
-  AND (NOT @catalog::bool OR (s.publish_state = 'published' AND s.enabled AND t.status = 'active'))
+  AND (NOT @catalog::bool OR (NOT EXISTS (SELECT 1 FROM catalog_policies cp WHERE cp.server_id=s.id AND NOT cp.inherited AND NOT cp.visible)
+        AND s.publish_state = 'published' AND s.enabled AND t.status = 'active'))
   AND (NOT @changes_only::bool OR (s.publish_state = 'published' AND EXISTS (
         SELECT 1 FROM mcp_capabilities c
         WHERE c.server_id = s.id AND c.gone_at IS NULL AND c.approved_fingerprint IS DISTINCT FROM c.fingerprint)))

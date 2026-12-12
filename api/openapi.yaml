@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Open MCP Portal API
-  version: 0.16.0
+  version: 0.17.0
   description: 'Management API. Browser sessions authenticate with a cookie; writes need the session''s `X-CSRF-Token`
     (from `GET /v1/me`) and a same-origin `Origin`. Success responses are `{"data": ...}` and errors `{"error":
     {"code": "...", "message": "..."}}`.
@@ -3168,6 +3168,415 @@ paths:
           $ref: '#/components/responses/ErrorReply'
         '428':
           $ref: '#/components/responses/ErrorReply'
+  /v1/admin/settings/personal-gateways:
+    get:
+      tags:
+      - admin
+      operationId: adminGetPersonalGatewaySettings
+      summary: Get personal gateway defaults
+      responses:
+        '200':
+          description: Get personal gateway defaults
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PersonalGatewaySettings'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+    put:
+      tags:
+      - admin
+      operationId: adminUpdatePersonalGatewaySettings
+      summary: Update personal gateway defaults
+      parameters:
+      - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalGatewaySettings'
+      responses:
+        '200':
+          description: Update personal gateway defaults
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PersonalGatewaySettings'
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+        '412':
+          $ref: '#/components/responses/ErrorReply'
+        '428':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/admin/mcp-servers/{serverId}/catalog-access:
+    get:
+      tags:
+      - admin
+      operationId: adminGetCatalogAccess
+      summary: Get catalog visibility and gateway permissions
+      parameters:
+      - $ref: '#/components/parameters/ServerIdParam'
+      responses:
+        '200':
+          description: Get catalog visibility and gateway permissions
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CatalogAccess'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+    put:
+      tags:
+      - admin
+      operationId: adminUpdateCatalogAccess
+      summary: Update catalog visibility and gateway permissions
+      parameters:
+      - $ref: '#/components/parameters/ServerIdParam'
+      - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAccess'
+      responses:
+        '200':
+          description: Update catalog visibility and gateway permissions
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CatalogAccess'
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+        '412':
+          $ref: '#/components/responses/ErrorReply'
+        '428':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/admin/personal-gateways:
+    get:
+      tags:
+      - admin
+      operationId: adminInspectPersonalGateways
+      summary: Inspect personal gateways without granting client access
+      parameters:
+      - $ref: '#/components/parameters/SearchParam'
+      - $ref: '#/components/parameters/CursorParam'
+      - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Inspect personal gateways without granting client access
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PersonalInspectionPage'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/admin/personal-gateways/{gatewayId}/moderation:
+    put:
+      tags:
+      - admin
+      operationId: adminModeratePersonalGateway
+      summary: Suspend, release or delete a personal gateway with an audit reason
+      parameters:
+      - $ref: '#/components/parameters/GatewayIdParam'
+      - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalModeration'
+      responses:
+        '200':
+          $ref: '#/components/responses/OkReply'
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+        '412':
+          $ref: '#/components/responses/ErrorReply'
+        '428':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/me/personal-gateways:
+    get:
+      tags:
+      - gateways
+      operationId: listPersonalGateways
+      summary: Your personal gateways, including disabled ones
+      description: Browser session only. Only the owner can manage a personal gateway or connect clients to it.
+      parameters:
+      - $ref: '#/components/parameters/SearchParam'
+      - $ref: '#/components/parameters/CursorParam'
+      - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: A page of gateways ordered by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GatewayPage'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+    post:
+      tags:
+      - gateways
+      operationId: createPersonalGateway
+      summary: Create a personal gateway (owner only)
+      description: 409 slug_taken for a duplicate owner slug or personal_gateway_limit when full. Personal gateways inherit platform limits and cannot enable payload capture.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GatewayCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Gateway'
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+        '409':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/me/personal-gateways/{gatewayId}:
+    parameters:
+    - $ref: '#/components/parameters/GatewayIdParam'
+    get:
+      tags:
+      - gateways
+      operationId: getPersonalGateway
+      summary: One of your personal gateways
+      responses:
+        '200':
+          description: Gateway
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Gateway'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+    patch:
+      tags:
+      - gateways
+      operationId: updatePersonalGateway
+      summary: Change a personal gateway's name, description or switch (owner only); the slug never changes
+      parameters:
+      - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GatewayUpdate'
+      responses:
+        '200':
+          description: Updated gateway
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Gateway'
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+        '412':
+          $ref: '#/components/responses/ErrorReply'
+        '428':
+          $ref: '#/components/responses/ErrorReply'
+    delete:
+      tags:
+      - gateways
+      operationId: deletePersonalGateway
+      summary: Delete a personal gateway (owner only); its call records are kept
+      responses:
+        '200':
+          $ref: '#/components/responses/OkReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/me/personal-gateways/{gatewayId}/capabilities:
+    parameters:
+    - $ref: '#/components/parameters/GatewayIdParam'
+    get:
+      tags:
+      - gateways
+      operationId: listPersonalGatewayCapabilities
+      summary: The gateway's selected capabilities, with whether each is available now
+      responses:
+        '200':
+          description: Selection
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GatewayCapabilities'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+    put:
+      tags:
+      - gateways
+      operationId: setPersonalGatewayCapabilities
+      summary: Replace the gateway's selection (owner only); If-Match is the gateway's revision
+      description: 422 capability_not_selectable (details.capabilityIds, and details.reasons mapping each to unsupported_template
+        or not_offered) when a capability is not offered by personal-gateway-options (private server, unapproved,
+        gone, or a resource template with unsupported expressions). 422 too_many (at most 200). 422 name_clash (details.exposedName)
+        when non-tool selections collide. Tool name collisions are 409 name_taken, including unavailable selections.
+        Explicit curation edits (including null) require a browser session and the current expectedFingerprint;
+        mismatch or omission is 409 changed_since_review. Omitted curation preserves existing policy.
+      parameters:
+      - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GatewayCapabilitiesUpdate'
+      responses:
+        '200':
+          description: The new selection
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GatewayCapabilities'
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
+        '412':
+          $ref: '#/components/responses/ErrorReply'
+        '422':
+          $ref: '#/components/responses/ErrorReply'
+        '428':
+          $ref: '#/components/responses/ErrorReply'
+        '409':
+          $ref: '#/components/responses/ErrorReply'
+  /v1/me/personal-gateway-options:
+    get:
+      tags:
+      - gateways
+      operationId: listPersonalGatewayOptions
+      summary: Capabilities a personal gateway may select (owner only)
+      description: Tools, prompts, resources and resource templates from published, enabled servers with approved, listed definitions. Resource templates
+        that use RFC 6570 expressions other than {var} and {+var} are left out (they can't be matched safely).
+      parameters:
+      - $ref: '#/components/parameters/SearchParam'
+      - $ref: '#/components/parameters/GatewayOptionKindParam'
+      - $ref: '#/components/parameters/GatewayOptionServerParam'
+      - $ref: '#/components/parameters/CursorParam'
+      - $ref: '#/components/parameters/GatewayOptionLimitParam'
+      responses:
+        '200':
+          $ref: '#/components/responses/GatewayOptionPageReply'
+        '400':
+          $ref: '#/components/responses/ErrorReply'
+        '403':
+          $ref: '#/components/responses/ErrorReply'
+        '404':
+          $ref: '#/components/responses/ErrorReply'
   /v1/teams/{team}/gateways:
     parameters:
     - $ref: '#/components/parameters/TeamParam'
@@ -3199,7 +3608,7 @@ paths:
       - gateways
       operationId: createTeamGateway
       summary: Create a team gateway (team owners and admins)
-      description: 409 slug_taken when any gateway uses the slug. 409 team_archived.
+      description: 409 slug_taken for a duplicate owner slug or personal_gateway_limit when full. 409 team_archived.
       requestBody:
         required: true
         content:
@@ -3444,14 +3853,17 @@ paths:
       operationId: adminListGateways
       x-omp-token-scopes:
       - platform:read
-      summary: Every gateway, team and platform (platform admins and auditors)
+      summary: Team and platform gateways (platform admins and auditors)
       parameters:
       - $ref: '#/components/parameters/SearchParam'
       - name: ownerKind
+        description: Filter shared gateways by team or platform. Personal gateways are excluded.
         in: query
         required: false
         schema:
-          $ref: '#/components/schemas/GatewayOwnerKind'
+          type: string
+          enum: [team, platform]
+          x-go-type: GatewayOwnerKind
       - name: team
         in: query
         required: false
@@ -3520,7 +3932,7 @@ paths:
       operationId: adminGetGateway
       x-omp-token-scopes:
       - platform:read
-      summary: Any gateway
+      summary: A team or platform gateway
       responses:
         '200':
           description: Gateway
@@ -3603,7 +4015,7 @@ paths:
       operationId: adminListGatewayCapabilities
       x-omp-token-scopes:
       - platform:read
-      summary: Any gateway's selection
+      summary: A team or platform gateway's selection
       responses:
         '200':
           description: Selection
@@ -10226,7 +10638,7 @@ components:
         slug:
           type: string
           pattern: ^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$
-          description: Unique across the platform, immutable
+          description: Immutable. Personal slugs are unique per owner. Team and platform slugs are global.
         name:
           type: string
           minLength: 1
@@ -11378,6 +11790,9 @@ components:
       - server
       - capabilities
       properties:
+        personalEligible:
+          type: boolean
+          description: Current catalog policy allows this person to use the server in a personal gateway. Individual capabilities and gateways still have their own checks.
         server:
           $ref: '#/components/schemas/CatalogServer'
         capabilities:
@@ -11387,6 +11802,7 @@ components:
     GatewayOwnerKind:
       type: string
       enum:
+      - personal
       - team
       - platform
     GatewayCapabilityKind:
@@ -11398,6 +11814,59 @@ components:
       - resource_template
       description: Clients see tools and prompts as {serverSlug}__{name}, resources as omp://{serverSlug}/{uri}
         and resource templates as omp://{serverSlug}/{uriTemplate}
+    PersonalGatewaySettings:
+      type: object
+      required: [creationEnabled, perUserLimit, personalCeiling, defaultAudience, namespace, revision]
+      properties:
+        creationEnabled: {type: boolean}
+        perUserLimit: {type: integer, format: int32, minimum: 1, maximum: 1000}
+        personalCeiling: {$ref: '#/components/schemas/Sensitivity'}
+        defaultAudience: {type: string, enum: [everyone, managed]}
+        namespace: {type: string, pattern: '^[a-z][a-z0-9]{0,15}$'}
+        revision: {type: integer, format: int64}
+    CatalogAccess:
+      type: object
+      required: [visible, audience, userIds, teamIds, groupNames, personal, team, platform, sensitivity, revision, inherited]
+      properties:
+        visible: {type: boolean}
+        audience: {type: string, enum: [everyone, managed, selected]}
+        userIds: {type: array, items: {type: string, format: uuid}}
+        teamIds: {type: array, items: {type: string, format: uuid}}
+        groupNames: {type: array, items: {type: string}}
+        personal: {type: boolean}
+        team: {type: boolean}
+        platform: {type: boolean}
+        sensitivity: {$ref: '#/components/schemas/Sensitivity'}
+        approvedSensitivity: {$ref: '#/components/schemas/Sensitivity'}
+        revision: {type: integer, format: int64}
+        inherited: {type: boolean, description: True when using sensitivity and platform defaults. Set false to approve an override.}
+    PersonalModeration:
+      type: object
+      required: [action, reason]
+      properties:
+        action: {type: string, enum: [suspend, release, delete]}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    PersonalInspectionPage:
+      type: object
+      required: [items]
+      properties:
+        nextCursor: {type: string}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PersonalInspection'}
+    PersonalInspection:
+      type: object
+      required: [id, name, slug, ownerEmail, ownerId, enabled, selections, revision]
+      properties:
+        id: {type: string, format: uuid}
+        ownerId: {type: string, format: uuid}
+        ownerEmail: {type: string}
+        slug: {type: string}
+        name: {type: string}
+        enabled: {type: boolean}
+        suspensionReason: {type: string}
+        selections: {type: array, items: {type: string}}
+        revision: {type: integer, format: int64}
     Gateway:
       type: object
       required:
@@ -11415,6 +11884,7 @@ components:
       - createdAt
       - updatedAt
       properties:
+        suspensionReason: {type: string}
         id:
           type: string
           format: uuid
@@ -11465,7 +11935,7 @@ components:
         grantCount:
           type: integer
           format: int64
-          description: Platform gateways' grants (0 for team gateways)
+          description: Platform gateways' grants (0 for team and personal gateways)
         capturePayloads:
           type: boolean
           description: Record the arguments and results of calls through this gateway (redacted, truncated to 16 KiB per
@@ -11491,11 +11961,21 @@ components:
         updatedAt:
           type: string
           format: date-time
+    PersonalGatewayAllowance:
+      type: object
+      required: [creationEnabled, perUserLimit, used, personalCeiling]
+      properties:
+        creationEnabled: {type: boolean}
+        perUserLimit: {type: integer, format: int32}
+        used: {type: integer, format: int64}
+        personalCeiling: {$ref: '#/components/schemas/Sensitivity'}
     GatewayPage:
       type: object
       required:
       - items
       properties:
+        allowance:
+          $ref: '#/components/schemas/PersonalGatewayAllowance'
         items:
           type: array
           items:
@@ -11512,7 +11992,7 @@ components:
         slug:
           type: string
           pattern: ^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$
-          description: Unique across the platform, immutable
+          description: Immutable. Personal slugs are unique per owner. Team and platform slugs are global.
         name:
           type: string
           minLength: 1
@@ -11571,6 +12051,7 @@ components:
     GatewayUnavailableReason:
       type: string
       enum:
+      - catalog_policy
       - server_disabled
       - not_published
       - not_approved
@@ -12035,6 +12516,7 @@ components:
     MyGatewayAccess:
       type: string
       enum:
+      - personal_owner
       - team_member
       - team_grant
       - user_grant
@@ -12342,6 +12824,10 @@ components:
           type: string
         exists:
           type: boolean
+        personal:
+          type: boolean
+          x-go-type-skip-optional-pointer: true
+          description: True for an existing personal gateway without an admin management page.
     CallPrincipal:
       type: object
       required:
@@ -15141,7 +15627,7 @@ components:
       - day
       - hour
       default: day
-      description: 'team: the gateway''s team (platform gateways are one row with key platform). day and hour are UTC
+      description: 'team: the gateway''s team (platform and personal gateways share the historical key platform). day and hour are UTC
         buckets; hour allows at most 7 days.'
     UsageMetrics:
       type: object
@@ -15293,7 +15779,7 @@ components:
       type: object
       description: 'Where the web app goes for an item (docs/admin-overview.md, Link targets). server: the server page (team
         page for members, Admin > Servers for platform staff); servers: the team''s server list; review_queue: Admin > Publishing;
-        gateways: Admin > Gateways (the team''s Gateways when teamSlug is set); service_account / service_accounts: the team''s service accounts; automation_tokens: Admin
+        personal_gateways: My gateways > Personal gateways. gateways: Admin > Gateways (the team''s Gateways when teamSlug is set); service_account / service_accounts: the team''s service accounts; automation_tokens: Admin
         > Automation tokens; team_automation_tokens: the team''s Settings > Automation tokens; auth_providers: Admin > Auth
         providers; usage: Admin > Usage; notification_settings: Admin > Notifications; team_notification_settings: the team''s
         Settings > Notifications; service_connections: the team''s Service accounts > Connections tab;
@@ -15308,6 +15794,7 @@ components:
           - servers
           - review_queue
           - gateways
+          - personal_gateways
           - service_account
           - service_accounts
           - automation_tokens

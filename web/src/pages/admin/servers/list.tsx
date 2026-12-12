@@ -13,8 +13,10 @@ import { api, type Schemas, unwrap } from "@/api/client";
 import { adminAuthProvidersKey, adminServersKey, adminTeamOptionsQuery, pendingReviewsQuery } from "@/api/queries";
 import { type McpServer, publishStateLabels } from "@/components/servers/labels";
 import { serverColumns } from "@/components/servers/server-columns";
-import { ListPage, useListFilters } from "@/components/templates/list-page";
+import { remoteSelect, ListPage, useListFilters } from "@/components/templates/list-page";
 import { Alert } from "@/components/ui/alert/alert";
+import { Menu, MenuGroup, MenuLinkItem } from "@/components/ui/menu/menu";
+import { useCurrentUser } from "@/session";
 import { Button } from "@/components/ui/button/button";
 import type { Facet } from "@/components/ui/filter-bar/filter-bar";
 import { plural } from "@/lib/format";
@@ -45,6 +47,23 @@ function useProviderOptions() {
   });
 }
 
+function RegisterServer() {
+  const me = useCurrentUser();
+  const teams = me.teams.filter((t) => t.status === "active" && t.role !== "member");
+  return (
+    <Menu align="end" trigger={<Button>Add MCP server</Button>}>
+      <MenuGroup label={teams.length ? "Choose an owning team" : "You need an active team where you are an editor, admin or owner."}>
+        {teams.map((t) => (
+          <MenuLinkItem key={t.id} render={<Link to="/teams/$team/servers" params={{ team: t.slug }} search={{ form: "new" }} />}>
+            {t.name}
+          </MenuLinkItem>
+        ))}
+        <MenuLinkItem render={<Link to="/admin/teams" state={{ intent: "create-team" }} />}>Create an owning team</MenuLinkItem>
+      </MenuGroup>
+    </Menu>
+  );
+}
+
 export function AdminServersPage() {
   const isAdmin = useIsPlatformAdmin();
   const teams = useTeamOptions();
@@ -59,8 +78,8 @@ export function AdminServersPage() {
       options: (["pending", "published", "rejected", "private"] as PublishState[]).map((v) => ({ value: v, label: publishStateLabels[v] })),
     },
     { id: "changes", label: "Changes", type: "toggle", allLabel: "Any", options: [{ value: "true", label: "Waiting for approval" }] },
-    { id: "team", label: "Team", type: "select", placeholder: "Any team", options: teams.data ?? [] },
-    { id: "provider", label: "Auth provider", type: "select", placeholder: "Any or none", options: providers.data ?? [] },
+    remoteSelect("team", "Team", "Any team", teams.data ?? []),
+    remoteSelect("provider", "Auth provider", "Any or none", providers.data ?? []),
     { id: "authMode", label: "Authentication", type: "toggle", allLabel: "Any", options: authModeOptions },
   ];
   const { values, setValues, query } = useListFilters(facets);
@@ -100,6 +119,7 @@ export function AdminServersPage() {
     <ListPage<McpServer>
       id="admin-servers"
       title={terms.mcpServers}
+      primaryAction={isAdmin && <RegisterServer />}
       description={
         isAdmin
           ? "Every team's MCP servers. Review the ones waiting to be published, and approve changed capabilities of published ones."

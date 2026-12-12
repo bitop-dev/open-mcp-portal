@@ -26,7 +26,7 @@ describe("Catalog", () => {
     const calls = mockApi(routes(null));
     const { container } = renderApp("/catalog?q=status");
     expect(await screen.findByRole("heading", { level: 1, name: "Catalog" })).toBeInTheDocument();
-    expect(screen.getByText(/To use its tools, people connect through a gateway, which is where access is granted/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create personal gateway" })).toHaveAttribute("href", "/gateways/personal?form=new");
     expect(screen.queryByText(/coming next/)).toBeNull();
     const table = await screen.findByRole("table", { name: "Published MCP servers" });
     const row = (await within(table).findByText("Service status")).closest("tr")!;
@@ -85,4 +85,11 @@ describe("Catalog", () => {
     renderApp(`/catalog/${serverId}`);
     expect(await screen.findByRole("link", { name: /Open in your team/ })).toHaveAttribute("href", `/teams/${team.slug}/servers/${serverId}`);
   });
+});
+
+it("distinguishes catalog discovery from permission to select a server", async () => {
+  mockApi(routes(null, { [`GET /v1/catalog/servers/${serverId}`]: () => ({ ...detail, personalEligible: false }) }));
+  renderApp(`/catalog/${serverId}`);
+  expect(await screen.findByText(/You can browse this server/)).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Create personal gateway" })).toBeNull();
 });

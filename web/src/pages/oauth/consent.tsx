@@ -202,7 +202,7 @@ function ConsentBody({ consent: loaded, titleId, email, decide, leaving }: BodyP
           <dt>Name</dt>
           <dd>{gateway.name}</dd>
           <dt>Owner</dt>
-          <dd>{gateway.ownerKind === "team" ? (gateway.teamName ?? gateway.teamSlug ?? "A team") : "Platform gateway"}</dd>
+          <dd>{gateway.ownerKind === "team" ? (gateway.teamName ?? gateway.teamSlug ?? "A team") : gateway.ownerKind === "personal" ? "Personal gateway" : "Platform gateway"}</dd>
           <dt>Offers you</dt>
           <dd>
             <TextLink href={`/gateways/${gateway.id}`} target="_blank" rel="noreferrer">

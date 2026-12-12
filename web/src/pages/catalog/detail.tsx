@@ -19,6 +19,7 @@ import { sensitivityHelp, sensitivityLabels, sensitivityTone } from "../../compo
 import { CapabilityItem } from "../../components/servers/capability-item";
 import { countsText, kindOrder, kindTitle, untrustedText } from "../../components/servers/labels";
 import m from "../../components/servers/servers.module.css";
+import { Button } from "@/components/ui/button/button";
 import { PageActions } from "../../components/templates/page-actions";
 import { useCurrentUser } from "../../session";
 import { CaptureBadge, captureWho } from "../../components/capture";
@@ -69,15 +70,14 @@ export function CatalogServerPage() {
           />
         }
         actions={
-          mine ? (
-            <PageActions
-              secondary={[{ label: "Open in your team", icon: <Server aria-hidden />, render: <Link to="/teams/$team/servers/$serverId" params={{ team: server.teamSlug, serverId: server.id }} /> }]}
-            />
-          ) : undefined
+          <PageActions
+            primary={detail.data.personalEligible === false ? undefined : <Button render={<Link to="/gateways/personal" search={{ form: "new" }} />}>Create personal gateway</Button>}
+            secondary={mine ? [{ label: "Open in your team", icon: <Server aria-hidden />, render: <Link to="/teams/$team/servers/$serverId" params={{ team: server.teamSlug, serverId: server.id }} /> }] : []}
+          />
         }
       />
       <RetirementBanner server={server} />
-      <Alert tone="info">{gatewaysNote}</Alert>
+      <Alert tone="info">{detail.data.personalEligible === false ? "You can browse this server, but its access policy does not allow you to add it to a personal gateway." : gatewaysNote}</Alert>
       {server.authMode === "oauth" && (
         <Alert tone="info" title={`Each person signs in to ${server.name}`}>
           {`The first time someone calls it, their AI client shows a link to sign in to ${server.name}'s own service, once. The portal then sends their own token with each call. ${serviceAccountsCant}`}

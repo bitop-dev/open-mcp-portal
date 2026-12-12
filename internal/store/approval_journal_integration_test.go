@@ -346,3 +346,17 @@ func TestApprovalJournalOverflowFailsClosed(t *testing.T) {
 		}
 	})
 }
+
+func TestPersonalGatewayOwnerChangeInvalidatesApproval(t *testing.T) {
+	approvalModes(t, func(t *testing.T, db *pgxpool.Pool) {
+		roleExec(t, db, `INSERT INTO users(oidc_issuer,oidc_subject,email) VALUES
+		    ('test','first','first@test.invalid'), ('test','next','next@test.invalid')`)
+		roleExec(t, db, `INSERT INTO gateways(slug,name,owner_kind,owner_user_id)
+		    SELECT 'mine','Mine','personal',id FROM users WHERE oidc_subject='first'`)
+		before := approvalEpoch(t, db)
+		roleExec(t, db, `UPDATE gateways SET owner_user_id=(SELECT id FROM users WHERE oidc_subject='next') WHERE slug='mine'`)
+		if approvalEpoch(t, db) == before {
+			t.Fatal("changing the personal owner left approval authority unchanged")
+		}
+	})
+}

@@ -29,6 +29,9 @@ SELECT (EXISTS (
  JOIN mcp_servers s ON s.id = c.server_id JOIN teams st ON st.id = s.team_id
  LEFT JOIN teams gt ON gt.id = g.team_id
  WHERE g.id = @gateway_id AND c.id = @capability_id AND s.id = @server_id
+   AND public.catalog_allowed(s.id,s.sensitivity,s.publish_state='published',g.owner_kind,
+       CASE WHEN @requester_kind::text='user' THEN @requester_id::uuid END,
+       CASE WHEN @requester_kind::text='service_account' THEN sqlc.narg(requester_team_id)::uuid END,false)
    AND g.enabled AND s.enabled AND st.status = 'active' AND COALESCE(gt.status,'active') = 'active'
    AND NOT (s.lifecycle = 'sunset' OR (s.sunset_at IS NOT NULL AND s.sunset_at <= clock_timestamp()))
    AND (CASE s.sensitivity WHEN 'public' THEN 0 WHEN 'internal' THEN 1 WHEN 'confidential' THEN 2 ELSE 3 END)
@@ -61,7 +64,7 @@ SELECT EXISTS (SELECT 1 FROM service_accounts sa JOIN teams t ON t.id = sa.team_
 -- name: ApprovalTarget :one
 SELECT s.id, s.team_id, 'server'::text AS target_kind FROM mcp_servers s WHERE s.id = @target_id AND @target_kind::text = 'server'
 UNION ALL
-SELECT g.id, COALESCE(g.team_id,'00000000-0000-0000-0000-000000000000'::uuid) AS team_id, 'gateway'::text AS target_kind FROM gateways g WHERE g.id = @target_id AND @target_kind::text = 'gateway';
+SELECT g.id, COALESCE(g.team_id,'00000000-0000-0000-0000-000000000000'::uuid) AS team_id, 'gateway'::text AS target_kind FROM gateways g WHERE g.id = @target_id AND g.owner_kind <> 'personal' AND @target_kind::text = 'gateway';
 
 -- name: ApprovalCapabilityBelongs :one
 SELECT EXISTS (SELECT 1 FROM mcp_capabilities c WHERE c.id = @capability_id AND c.kind = 'tool' AND c.gone_at IS NULL

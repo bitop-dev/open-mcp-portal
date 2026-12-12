@@ -173,7 +173,7 @@ func (s *Service) Issuer() string { return s.issuer }
 // Resource is the protected resource of a gateway: <APP_URL>/mcp/{slug}.
 func (s *Service) Resource(slug string) string { return s.issuer + "/mcp/" + slug }
 
-var slugRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$`)
+var slugRE = regexp.MustCompile(`^(?:[a-z][a-z0-9]{0,15}/[0-9a-f]{32}/)?[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$`)
 
 // ValidSlug reports whether s has the shape of a gateway slug.
 func ValidSlug(s string) bool { return slugRE.MatchString(s) }

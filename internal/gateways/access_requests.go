@@ -121,7 +121,7 @@ func (s *Service) AccessSettings(ctx context.Context, a authz.Actor, id uuid.UUI
 	if u.Status != "active" || (u.PlatformRole != authz.PlatformAdmin && u.PlatformRole != authz.PlatformAuditor) {
 		return AccessSettings{}, errPlatformRead
 	}
-	g, err := getGateway(ctx, s.q, id, false)
+	g, err := managedGateway(ctx, s.q, id, false)
 	if err != nil {
 		return AccessSettings{}, err
 	}
@@ -152,7 +152,7 @@ func (s *Service) SetAccessSettings(ctx context.Context, a authz.Actor, id uuid.
 			}
 			seen[id] = true
 		}
-		g, err := getGateway(ctx, q, id, true)
+		g, err := managedGateway(ctx, q, id, true)
 		if err != nil {
 			return err
 		}
@@ -248,12 +248,7 @@ func accessView(ctx context.Context, q *dbgen.Queries, a authz.Actor, r dbgen.Ac
 	if err != nil {
 		return AccessRequest{}, err
 	}
-	out := AccessRequest{ID: r.ID, GatewayID: r.GatewayID, GatewayName: g.Name, RequesterID: r.RequesterUserID,
-		RequesterName: requester.DisplayName, SubjectKind: r.SubjectKind, Reason: r.Reason, Status: r.Status,
-		CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt, DecisionNote: r.DecisionNote, GrantExpiresAt: r.GrantExpiresAt}
-	if r.GrantID.Valid {
-		out.GrantID = &r.GrantID.UUID
-	}
+	out := projectAccessRequest(r, g.Name, requester.DisplayName)
 	if r.TeamID.Valid {
 		t, err := q.GetTeamByID(ctx, r.TeamID.UUID)
 		if err != nil {
@@ -279,22 +274,42 @@ func (s *Service) GetAccessRequest(ctx context.Context, a authz.Actor, id uuid.U
 	return accessView(ctx, s.q, a, r)
 }
 
+func projectAccessRequest(r dbgen.AccessRequest, gatewayName, requesterName string) AccessRequest {
+	out := AccessRequest{ID: r.ID, GatewayID: r.GatewayID, GatewayName: gatewayName, RequesterID: r.RequesterUserID,
+		RequesterName: requesterName, SubjectKind: r.SubjectKind, Reason: r.Reason, Status: r.Status,
+		CreatedAt: r.CreatedAt, DecidedAt: r.DecidedAt, DecisionNote: r.DecisionNote, GrantExpiresAt: r.GrantExpiresAt}
+	if r.GrantID.Valid {
+		out.GrantID = &r.GrantID.UUID
+	}
+	return out
+}
+
 func (s *Service) AccessRequests(ctx context.Context, a authz.Actor, review, pending bool, offset, limit int32) ([]AccessRequest, int64, error) {
 	if err := accessBrowser(a); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.q.ListAccessRequests(ctx, dbgen.ListAccessRequestsParams{ActorID: a.UserID, Review: review, PendingOnly: pending, PageOffset: offset, PageLimit: limit})
+	var rows []dbgen.ListAccessRequestsRow
+	var n int64
+	err := store.ReadSnapshot(ctx, s.pool, func(q *dbgen.Queries) error {
+		var err error
+		rows, err = q.ListAccessRequests(ctx, dbgen.ListAccessRequestsParams{ActorID: a.UserID, Review: review, PendingOnly: pending, PageOffset: offset, PageLimit: limit})
+		if err != nil {
+			return err
+		}
+		n, err = q.CountActionableAccessRequests(ctx, a.UserID)
+		return err
+	})
 	if err != nil {
 		return nil, 0, err
 	}
-	out := make([]AccessRequest, 0, len(rows))
-	for _, r := range rows {
-		v, err := accessView(ctx, s.q, a, r)
-		if err != nil {
-			return nil, 0, err
+	out := make([]AccessRequest, len(rows))
+	for i, row := range rows {
+		r := row.AccessRequest
+		out[i] = projectAccessRequest(r, row.GatewayName, row.RequesterName)
+		if r.TeamID.Valid {
+			out[i].TeamID, out[i].TeamName = &r.TeamID.UUID, row.TeamName
 		}
-		out = append(out, v)
+		out[i].CanDecide = row.CanDecide
 	}
-	n, err := s.q.CountActionableAccessRequests(ctx, a.UserID)
-	return out, n, err
+	return out, n, nil
 }

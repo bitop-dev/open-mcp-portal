@@ -13,6 +13,13 @@ const grants = [
 ];
 
 describe("Account › Connected apps", () => {
+  it("links personal grants to management so disabled gateways can be re-enabled", async () => {
+    const gateway = { id: "mine", name: "Personal research", slug: "research", exists: true, personal: true };
+    mockApi({ ...shellRoutes("none", null), "GET /v1/me/oauth-grants": () => [oauthGrant({ gateway })] });
+    renderApp("/settings/connected-apps");
+    expect(await screen.findByRole("link", { name: gateway.name })).toHaveAttribute("href", "/gateways/personal/mine");
+  });
+
   it("lists the person's apps per gateway with host, verification, connected and last used", async () => {
     mockApi({ ...shellRoutes("none", "member"), "GET /v1/me/oauth-grants": () => grants });
     const { container } = renderApp("/settings/connected-apps");

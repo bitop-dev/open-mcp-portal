@@ -244,54 +244,63 @@ func (s *Service) listUsers(ctx context.Context, r *http.Request, p Principal, b
 	if err != nil {
 		return nil, err
 	}
-	if attr == "id" {
-		id, err := uuid.Parse(value)
-		if err != nil {
-			return listResponse{Schemas: []string{schemaList}, StartIndex: lp.start, Resources: []any{}}, nil
+	var rows []dbgen.ScimUser
+	var total int64
+	var groups []dbgen.ListSCIMUserGroupsRow
+	err = store.ReadSnapshot(ctx, s.pool, func(q *dbgen.Queries) error {
+		if attr == "id" {
+			id, parseErr := uuid.Parse(value)
+			if parseErr != nil {
+				return nil
+			}
+			u, err := q.GetSCIMUser(ctx, dbgen.GetSCIMUserParams{ID: id, DirectoryID: p.DirectoryID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			total = 1
+			if lp.start == 1 && lp.count > 0 {
+				rows = []dbgen.ScimUser{u}
+			}
+		} else {
+			var err error
+			var userName, externalID *string
+			switch attr {
+			case "userName":
+				userName = &value
+			case "externalId":
+				externalID = &value
+			}
+			total, err = q.CountSCIMUsers(ctx, dbgen.CountSCIMUsersParams{DirectoryID: p.DirectoryID, UserName: userName, ExternalID: externalID})
+			if err != nil {
+				return err
+			}
+			rows, err = q.ListSCIMUsers(ctx, dbgen.ListSCIMUsersParams{DirectoryID: p.DirectoryID, UserName: userName, ExternalID: externalID,
+				Skip: int32(lp.start - 1), PageSize: int32(lp.count)})
+			if err != nil {
+				return err
+			}
 		}
-		u, err := s.q.GetSCIMUser(ctx, dbgen.GetSCIMUserParams{ID: id, DirectoryID: p.DirectoryID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return listResponse{Schemas: []string{schemaList}, StartIndex: lp.start, Resources: []any{}}, nil
-		} else if err != nil {
-			return nil, err
+		if len(rows) == 0 {
+			return nil
 		}
-		groups, err := s.q.ListSCIMUserGroups(ctx, []uuid.UUID{u.ID})
-		if err != nil {
-			return nil, err
+		ids := make([]uuid.UUID, len(rows))
+		for i, u := range rows {
+			ids[i] = u.ID
 		}
-		res := []any{}
-		if lp.start == 1 && lp.count > 0 {
-			res = append(res, s.userView(u, groups, base))
-		}
-		return listResponse{Schemas: []string{schemaList}, TotalResults: 1, StartIndex: lp.start, ItemsPerPage: len(res), Resources: res}, nil
-	}
-	var userName, externalID *string
-	switch attr {
-	case "userName":
-		userName = &value
-	case "externalId":
-		externalID = &value
-	}
-	total, err := s.q.CountSCIMUsers(ctx, dbgen.CountSCIMUsersParams{DirectoryID: p.DirectoryID, UserName: userName, ExternalID: externalID})
+		var err error
+		groups, err = q.ListSCIMUserGroups(ctx, ids)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListSCIMUsers(ctx, dbgen.ListSCIMUsersParams{DirectoryID: p.DirectoryID, UserName: userName, ExternalID: externalID,
-		Skip: int32(lp.start - 1), PageSize: int32(lp.count)})
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]uuid.UUID, len(rows))
-	for i, u := range rows {
-		ids[i] = u.ID
-	}
-	groups, err := s.q.ListSCIMUserGroups(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
+	index := byOwner(groups, func(g dbgen.ListSCIMUserGroupsRow) uuid.UUID { return g.ScimUserID })
 	res := make([]any, len(rows))
 	for i, u := range rows {
-		res[i] = s.userView(u, groups, base)
+		res[i] = s.userView(u, index[u.ID], base)
 	}
 	return listResponse{Schemas: []string{schemaList}, TotalResults: total, StartIndex: lp.start, ItemsPerPage: len(res), Resources: res}, nil
 }

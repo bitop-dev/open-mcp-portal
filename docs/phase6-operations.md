@@ -175,7 +175,7 @@ URL identity are constructed per endpoint; modes with any provider or TLS state 
   `team`. `series=true` adds per-day buckets to each row of a non-time grouping. Rows are sorted by calls (time
   groupings: by time, with empty buckets); `limit` (default 50, at most 200) and `truncated`.
 - **Team scope** is the call list's: through the team's gateways, to its servers, or by its service accounts. `team`
-  groups by the gateway's team (platform gateways in one "Platform" row). No grouping by person.
+  groups by the gateway's team (personal and platform gateways share a "Platform and personal" row with the existing API key `platform`). No grouping by person.
 
 ## Metrics (decision 35)
 

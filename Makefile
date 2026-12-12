@@ -21,6 +21,21 @@ KUBECONFORM := $(K8S_TOOLS)/kubeconform-$(KUBECONFORM_VERSION)/kubeconform
 help: ## Show targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
 
+.PHONY: verify check-migrations
+MIGRATION_BASE ?= HEAD
+
+check-migrations: ## Check append-only SQL history against MIGRATION_BASE (default HEAD)
+	python3 scripts/check-migrations.py "$(MIGRATION_BASE)"
+
+verify: ## Local preflight with required Postgres and installed web dependencies
+	$(MAKE) check-migrations
+	$(MAKE) generate
+	$(MAKE) lint
+	$(GO) build ./...
+	OMP_TEST_REQUIRE_DB=1 $(MAKE) test
+	$(MAKE) web-test
+	cd web && npx --no-install vite build && npm run check:styling && npm run check:size
+
 deps-up: ## Start local Postgres (127.0.0.1:55442); it restarts with Docker
 	docker compose up -d --wait
 

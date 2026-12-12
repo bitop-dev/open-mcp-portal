@@ -26,6 +26,7 @@ import m from "./servers.module.css";
 
 // The two heavy tabs load when first opened (tab-loading.tsx).
 const CapabilitiesTab = lazyTab(() => import("./capabilities-tab"), "CapabilitiesTab");
+const CatalogAccessTab = lazyTab(() => import("./catalog-access"), "CatalogAccessTab");
 const ServerSettingsTab = lazyTab(() => import("./settings-tab"), "ServerSettingsTab");
 
 type Props = {
@@ -78,6 +79,8 @@ export function ServerRecord({ server, scope, abilities, notices, links = [] }: 
         { value: "overview", label: "Overview", icon: <LayoutDashboard aria-hidden />, content: <OverviewTab {...props} /> },
         { value: "capabilities", label: "Capabilities", icon: <ListTree aria-hidden />, count: totalCount(server.counts), content: <TabLoading><CapabilitiesTab {...props} /></TabLoading> },
         { value: "health", label: "Health", icon: <Activity aria-hidden />, content: <HealthTab server={server} scope={scope} /> },
+        { value: "catalog-access", label: "Publishing & access", icon: <Shield aria-hidden />, hidden: scope.kind !== "admin",
+          content: <TabLoading><CatalogAccessTab serverId={server.id} canEdit={abilities.canReview} /></TabLoading> },
         { value: "settings", label: "Settings", icon: <Settings2 aria-hidden />, content: <TabLoading><ServerSettingsTab {...props} /></TabLoading> },
       ]}
     />

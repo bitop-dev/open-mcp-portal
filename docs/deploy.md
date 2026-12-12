@@ -19,12 +19,12 @@ are `ghcr.io/ncecere/open-mcp-portal`, see [below](#image-location-changed-in-v0
 (linux/amd64 and linux/arm64) with SBOM and provenance attestations, signed with cosign (keyless, GitHub Actions OIDC):
 
 ```sh
-docker pull ghcr.io/bitop-dev/open-mcp-portal:v0.16.0
-docker run --rm ghcr.io/bitop-dev/open-mcp-portal:v0.16.0 version     # open-mcp-portal 0.16.0 (<commit>)
+docker pull ghcr.io/bitop-dev/open-mcp-portal:v0.17.0
+docker run --rm ghcr.io/bitop-dev/open-mcp-portal:v0.17.0 version     # open-mcp-portal 0.17.0 (<commit>)
 
 # Pin the digest from the GitHub Release, and verify it first (cosign v3 or newer):
 cosign verify ghcr.io/bitop-dev/open-mcp-portal@sha256:<digest> \
-  --certificate-identity https://github.com/bitop-dev/open-mcp-portal/.github/workflows/image.yml@refs/tags/v0.16.0 \
+  --certificate-identity https://github.com/bitop-dev/open-mcp-portal/.github/workflows/image.yml@refs/tags/v0.17.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -317,7 +317,7 @@ pins it), `SHUTDOWN_DELAY=10s`, `SHUTDOWN_TIMEOUT=125s`, and placeholders for `A
 
 ### Image
 
-The base references `ghcr.io/bitop-dev/open-mcp-portal` and sets its tag to `v0.16.0` through a Kustomize `images:` entry.
+The base references `ghcr.io/bitop-dev/open-mcp-portal` and sets its tag to `v0.17.0` through a Kustomize `images:` entry.
 A tag can move, so pin the digest of the release you verified in your overlay (the digest wins over the tag). The entry's
 `name` must be the base's image name exactly: an entry with another name is ignored without an error
 ([image location](#image-location-changed-in-v0153)). `make k8s-validate` checks this for the overlays in this repository.
@@ -325,7 +325,7 @@ A tag can move, so pin the digest of the release you verified in your overlay (t
 ```yaml
 images:
   - name: ghcr.io/bitop-dev/open-mcp-portal
-    newTag: v0.16.0
+    newTag: v0.17.0
     digest: sha256:<digest from the GitHub Release>
 ```
 
@@ -695,6 +695,24 @@ must start with `omp-smoke`), `SMOKE_NODE_IMAGE`.
   addresses are stored only as SHA-256 digests. Front unauthenticated traffic with the ingress's own limits.
 
 ## Upgrades
+
+**Introducing personal gateways and catalog policy (migrations `00070`–`00071`).** Block creation at the ingress on
+`POST /v1/me/personal-gateways` across all entry points before deploying the first new replica.
+Keep the block until all previous replicas have drained. Alternatively, use a maintenance window
+and switch all application traffic at once. Earlier versions can expose personal settings through
+their admin API. They also cannot enforce the personal ownership rules.
+
+Check team gateways that consume published confidential or restricted servers before cutover.
+They require a platform administrator to approve team use under **Publishing & access**. Use a
+maintenance window to apply those overrides before reopening traffic where continuity is required.
+Older replicas cannot enforce catalog audience restrictions. Drain them before relying on the
+new policies and keep policy-aware replicas serving after any restrictions are configured.
+Ensure the ingress forwards multi-segment MCP and OAuth protected-resource metadata paths.
+
+Before rolling back to a version without personal ownership, block creation again and check
+`SELECT EXISTS (SELECT 1 FROM gateways WHERE owner_kind = 'personal')`. If true, keep a compatible
+binary serving traffic and roll forward with the fix. Restoring a pre-upgrade backup requires a
+separate recovery decision because it discards later writes.
 
 1. Pin the new release's image digest in the overlay (verify its signature first, [Image](#image)).
 2. **Migrate, then roll.** The new pods' `migrate` init container applies the schema before any new pod serves. Old pods

@@ -35,7 +35,7 @@ export function HomePage() {
         description={
           hasTeam
             ? `${instance.name} is where your teams register their MCP servers and give people governed access to them.`
-            : `${instance.name} is where teams register their MCP servers and give people governed access to them. Join a team to get started.`
+            : `${instance.name} lets you build a personal gateway from approved MCP servers. You can get started without a team.`
         }
       />
       <YourTeams me={me} />
@@ -53,10 +53,10 @@ function YourTeams({ me }: { me: Me }) {
           size="compact"
           icon={<Users />}
           title="You aren't on a team yet."
-          description={`Teams own the MCP servers and gateways people connect to, and decide who may use them. ${help.text}`}
+          description={`Teams manage shared gateways and publish MCP servers to the catalog. ${help.text}`}
           action={
             <>
-              {/* The catalog is open to everyone: see what's published while you wait for a team. */}
+              <Button render={<Link to="/gateways/personal" search={{ form: "new" }} />}>Create personal gateway</Button>
               <Button variant="secondary" render={<Link to="/catalog" />}>
                 Browse the catalog
               </Button>

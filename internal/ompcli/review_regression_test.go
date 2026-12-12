@@ -1,9 +1,15 @@
 package ompcli
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+	"github.com/ncecere/open-mcp-portal/pkg/ompclient"
 )
 
 func TestMalformedTrailingYAMLIsRefused(t *testing.T) {
@@ -55,5 +61,47 @@ func TestRegisterTimeoutValidatedBeforeNarrowing(t *testing.T) {
 				t.Fatalf("timeout %s: exit %d, writes %d: %s", value, code, countWrites(f), errOut)
 			}
 		})
+	}
+}
+
+func TestCapabilityIDsStopsWhenAllRequestedOptionsAreFound(t *testing.T) {
+	id := uuid.New()
+	next := "second"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("cursor") {
+		case "":
+			writeData(w, 200, ompclient.GatewayOptionPage{NextCursor: &next})
+		case next:
+			unneeded := "third"
+			writeData(w, 200, ompclient.GatewayOptionPage{
+				Items:      []ompclient.GatewayOption{{Kind: "tool", ServerSlug: "demo", Name: "list", CapabilityId: id}},
+				NextCursor: &unneeded,
+			})
+		default:
+			t.Error("fetched another page after resolving the selection")
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	defer srv.Close()
+	client, err := ompclient.NewClientWithResponses(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := CapabilityRef{Kind: "tool", Server: "demo", Name: "list"}.key()
+	got, err := capabilityIDs(t.Context(), &api{ClientWithResponses: client}, map[string]bool{key: true})
+	if err != nil || got[key] != id {
+		t.Fatalf("resolved %v, error %v", got, err)
+	}
+}
+
+func TestPlatformLimitErrorsInFieldOrder(t *testing.T) {
+	zero := int64(0)
+	file := File{Schema: SchemaID, Limits: map[string]PlatformLimit{"person_per_minute": {Default: &zero, Ceiling: &zero}}}
+	want := []string{
+		"limits.person_per_minute.default must be between 1 and 1000000, or null",
+		"limits.person_per_minute.ceiling must be between 1 and 1000000, or null",
+	}
+	if got := file.Validate(); !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

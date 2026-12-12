@@ -28,6 +28,7 @@ const (
 
 // Why a person may use a gateway (the API's MyGatewayAccess).
 const (
+	AccessPersonal   = "personal_owner"
 	AccessTeamMember = "team_member"
 	AccessTeamGrant  = "team_grant"
 	AccessUserGrant  = "user_grant"
@@ -76,7 +77,8 @@ func groupsOf(u dbgen.User) []string {
 
 // Caller is a person's access to one gateway.
 type Caller struct {
-	ToolPolicy toolscope.Policy
+	viewer, serviceTeam uuid.NullUUID
+	ToolPolicy          toolscope.Policy
 	// Role is the person's role in a team gateway's team.
 	Role string
 	// Access says why they may use it (empty: they may not).
@@ -97,12 +99,18 @@ func (s *Service) CallerOf(ctx context.Context, g dbgen.Gateway, u dbgen.User) (
 }
 
 func callerOf(ctx context.Context, q *dbgen.Queries, g dbgen.Gateway, u dbgen.User) (Caller, error) {
+	if g.OwnerKind == OwnerPersonal {
+		if personalOwner(g, u.ID) {
+			return Caller{viewer: uuid.NullUUID{UUID: u.ID, Valid: true}, Access: []string{AccessPersonal}}, nil
+		}
+		return Caller{}, nil
+	}
 	if g.OwnerKind == OwnerTeam {
 		role, err := teams.MemberRole(ctx, q, g.TeamID.UUID, u.ID)
 		if err != nil || role == "" {
 			return Caller{}, err
 		}
-		return Caller{Role: role, Access: []string{AccessTeamMember}}, nil
+		return Caller{viewer: uuid.NullUUID{UUID: u.ID, Valid: true}, Role: role, Access: []string{AccessTeamMember}}, nil
 	}
 	grants, err := q.GatewayGrantsForUser(ctx, dbgen.GatewayGrantsForUserParams{
 		GatewayID: g.ID, UserID: uuid.NullUUID{UUID: u.ID, Valid: true}, Groups: groupsOf(u),
@@ -118,7 +126,7 @@ func callerOf(ctx context.Context, q *dbgen.Queries, g dbgen.Gateway, u dbgen.Us
 		}
 		scopes = append(scopes, toolscope.Stored(gr.ToolScope))
 	}
-	return Caller{Access: grantKinds(kinds), ToolPolicy: toolscope.Union(scopes...), ExpiresAt: grantDeadline(grants)}, nil
+	return Caller{viewer: uuid.NullUUID{UUID: u.ID, Valid: true}, Access: grantKinds(kinds), ToolPolicy: toolscope.Union(scopes...), ExpiresAt: grantDeadline(grants)}, nil
 }
 
 // Offer is a selected capability as one caller sees it.
@@ -153,7 +161,7 @@ func Evaluate(g dbgen.Gateway, items []Selected, c Caller) []Offer {
 
 // Offers is the gateway's selection as the caller sees it, read now.
 func (s *Service) Offers(ctx context.Context, g dbgen.Gateway, c Caller) ([]Offer, error) {
-	items, err := selection(ctx, s.q, g)
+	items, err := selectionFor(ctx, s.q, g, dbgen.ListGatewaySelectionParams{Viewer: c.viewer, ServiceTeam: c.serviceTeam})
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +262,10 @@ func serviceAccountCaller(ctx context.Context, q *dbgen.Queries, g dbgen.Gateway
 		if g.TeamID.UUID != teamID || !authz.ValidTeamRole(role) {
 			return Caller{}, nil
 		}
-		return Caller{Role: role, Access: []string{AccessServiceAccount}}, nil
+		return Caller{serviceTeam: uuid.NullUUID{UUID: teamID, Valid: true}, Role: role, Access: []string{AccessServiceAccount}}, nil
+	}
+	if g.OwnerKind != OwnerPlatform {
+		return Caller{}, nil
 	}
 	grants, err := q.GatewayGrantsForTeam(ctx, dbgen.GatewayGrantsForTeamParams{GatewayID: g.ID, TeamID: uuid.NullUUID{UUID: teamID, Valid: true}})
 	if err != nil || len(grants) == 0 {
@@ -264,7 +275,7 @@ func serviceAccountCaller(ctx context.Context, q *dbgen.Queries, g dbgen.Gateway
 	for _, gr := range grants {
 		scopes = append(scopes, toolscope.Stored(gr.ToolScope))
 	}
-	return Caller{Access: []string{AccessTeamGrant}, ToolPolicy: toolscope.Union(scopes...), ExpiresAt: grantDeadline(grants)}, nil
+	return Caller{serviceTeam: uuid.NullUUID{UUID: teamID, Valid: true}, Access: []string{AccessTeamGrant}, ToolPolicy: toolscope.Union(scopes...), ExpiresAt: grantDeadline(grants)}, nil
 }
 
 // Resolve finds a gateway by slug (404 gateway_not_found).

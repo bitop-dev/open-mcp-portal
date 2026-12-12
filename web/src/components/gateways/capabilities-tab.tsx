@@ -62,7 +62,7 @@ export function GatewayCapabilitiesTab({ gateway, scope, abilities }: Props) {
         description={
           items.length
             ? `${capabilityCount(items.length)} selected. Tools use server__name unless renamed for this gateway.${roles ? " A minimum role limits who on the team may use it." : ""}${
-                items.some((c) => c.requires) ? ` Each person connects the accounts marked Needs once. ${serviceAccountsCant}` : ""
+                items.some((c) => c.requires) && scope.kind !== "personal" ? ` Each person connects the accounts marked Needs once. ${serviceAccountsCant}` : ""
               }`
             : undefined
         }
@@ -83,7 +83,7 @@ export function GatewayCapabilitiesTab({ gateway, scope, abilities }: Props) {
             action={edit || undefined}
           />
         ) : (
-          <CapabilityList items={items} roles={roles} onCurate={abilities.canEdit ? setCurating : undefined} onInspect={abilities.canReadCalls ? setInspecting : undefined} />
+          <CapabilityList personal={scope.kind === "personal"} items={items} roles={roles} onCurate={abilities.canEdit ? setCurating : undefined} onInspect={abilities.canReadCalls ? setInspecting : undefined} />
         )}
       </Card>
       {inspecting && abilities.canReadCalls && <ToolDefinitionDialog capability={inspecting} onClose={() => setInspecting(null)} />}

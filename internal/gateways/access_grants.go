@@ -26,7 +26,7 @@ func (s *Service) Grants(ctx context.Context, a authz.Actor, id uuid.UUID) ([]db
 	if !a.CanReadPlatform() {
 		return nil, errPlatformRead
 	}
-	if _, err := getGateway(ctx, s.q, id, false); err != nil {
+	if _, err := managedGateway(ctx, s.q, id, false); err != nil {
 		return nil, err
 	}
 	return s.q.ListGatewayGrants(ctx, id)
@@ -66,7 +66,7 @@ func (s *Service) AddGrant(ctx context.Context, a authz.Actor, id uuid.UUID, in 
 	}
 	var grantID uuid.UUID
 	err = store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		g, err := getGateway(ctx, q, id, true)
+		g, err := managedGateway(ctx, q, id, true)
 		if err != nil {
 			return err
 		}
@@ -135,7 +135,7 @@ func (s *Service) RemoveGrant(ctx context.Context, a authz.Actor, id, grantID uu
 		return errAdminOnly
 	}
 	return store.InTx(ctx, s.pool, func(q *dbgen.Queries, _ pgx.Tx) error {
-		g, err := getGateway(ctx, q, id, true)
+		g, err := managedGateway(ctx, q, id, true)
 		if err != nil {
 			return err
 		}

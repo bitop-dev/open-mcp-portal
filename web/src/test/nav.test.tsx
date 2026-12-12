@@ -44,6 +44,7 @@ describe("navigation lists", () => {
       "/admin/audit",
       "/admin/calls",
       "/admin/usage",
+      "/admin/personal-gateways",
       "/admin/scanning",
       "/admin/audit-stream",
       "/admin/limits",

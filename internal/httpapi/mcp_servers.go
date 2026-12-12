@@ -425,7 +425,7 @@ func (a *api) getCatalogServer(w http.ResponseWriter, r *http.Request) {
 	if failed(w, r, err) {
 		return
 	}
-	out := apitypes.CatalogServerDetail{Server: toAPICatalogServer(c.View), Capabilities: make([]apitypes.CatalogCapability, len(c.Capabilities))}
+	out := apitypes.CatalogServerDetail{PersonalEligible: &c.PersonalEligible, Server: toAPICatalogServer(c.View), Capabilities: make([]apitypes.CatalogCapability, len(c.Capabilities))}
 	for i, cp := range c.Capabilities {
 		out.Capabilities[i] = toAPICatalogCapability(cp)
 	}

@@ -20,7 +20,7 @@ import (
 func (a *api) toAPIGateway(v gateways.View, effective *int64) apitypes.Gateway {
 	g := v.Gateway
 	capture := g.CapturePayloads
-	out := apitypes.Gateway{
+	out := apitypes.Gateway{SuspensionReason: g.SuspensionReason,
 		Id: g.ID, Slug: g.Slug, Name: g.Name, Description: g.Description, OwnerKind: apitypes.GatewayOwnerKind(g.OwnerKind),
 		Enabled: g.Enabled, Url: a.Gateways.URL(g.Slug), CapabilityCount: v.CapabilityCount, UnavailableCount: v.UnavailableCount,
 		GrantCount: v.GrantCount, Revision: g.Revision, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
@@ -167,7 +167,7 @@ func toAPICall(c calls.Row) apitypes.McpCall {
 	out := apitypes.McpCall{
 		Captured: &captured, ToolClass: (*apitypes.ToolClass)(r.ToolClass),
 		Id: r.ID, OccurredAt: r.OccurredAt, Method: r.Method, ExposedName: r.ExposedName,
-		Gateway:    apitypes.CallRef{Id: r.GatewayID, Slug: r.GatewaySlug, Name: r.GatewayName, Exists: r.GatewayExists},
+		Gateway:    apitypes.CallRef{Id: r.GatewayID, Slug: r.GatewaySlug, Name: r.GatewayName, Exists: r.GatewayExists, Personal: r.GatewayPersonal},
 		Principal:  toAPICallPrincipal(r),
 		ClientName: r.ClientName, Outcome: apitypes.McpCallOutcome(r.Outcome), ErrorClass: r.ErrorClass, LatencyMs: r.LatencyMs,
 		RequestBytes: r.RequestBytes, ResponseBytes: r.ResponseBytes, RequestId: r.RequestID, ProviderSlug: r.ProviderSlug, IdentitySent: r.IdentitySent, TraceId: r.TraceID,

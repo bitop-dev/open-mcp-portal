@@ -18,6 +18,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # PR merge commits include the base as a parent. Main pushes can span many commits.
+          fetch-depth: ${{ github.ref != 'refs/heads/main' && 2 || 0 }}
+      - name: Check append-only SQL migrations
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: make check-migrations MIGRATION_BASE="$BASE"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod

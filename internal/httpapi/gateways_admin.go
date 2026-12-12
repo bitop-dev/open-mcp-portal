@@ -30,7 +30,7 @@ func (a *api) adminListGateways(w http.ResponseWriter, r *http.Request) {
 		p.Team = v
 	}
 	rows, err := a.Gateways.AdminList(r.Context(), a.actor(r), p)
-	a.writeGatewayPage(w, r, rows, err, limit)
+	a.writeGatewayPage(w, r, rows, err, limit, nil)
 }
 
 func (a *api) adminCreateGateway(w http.ResponseWriter, r *http.Request) {

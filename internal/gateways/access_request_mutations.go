@@ -41,7 +41,7 @@ func requestTeam(ctx context.Context, q *dbgen.Queries, requester uuid.UUID, tea
 }
 
 func requestGateway(ctx context.Context, q *dbgen.Queries, id uuid.UUID) (dbgen.Gateway, error) {
-	g, err := getGateway(ctx, q, id, true)
+	g, err := managedGateway(ctx, q, id, true)
 	if err != nil {
 		return g, err
 	}

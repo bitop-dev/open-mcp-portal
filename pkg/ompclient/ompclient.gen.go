@@ -737,6 +737,7 @@ func (e GatewayOptionSource) Valid() bool {
 
 // Defines values for GatewayOwnerKind.
 const (
+	GatewayOwnerKindPersonal GatewayOwnerKind = "personal"
 	GatewayOwnerKindPlatform GatewayOwnerKind = "platform"
 	GatewayOwnerKindTeam     GatewayOwnerKind = "team"
 )
@@ -744,6 +745,8 @@ const (
 // Valid indicates whether the value is a known member of the GatewayOwnerKind enum.
 func (e GatewayOwnerKind) Valid() bool {
 	switch e {
+	case GatewayOwnerKindPersonal:
+		return true
 	case GatewayOwnerKindPlatform:
 		return true
 	case GatewayOwnerKindTeam:
@@ -755,6 +758,7 @@ func (e GatewayOwnerKind) Valid() bool {
 
 // Defines values for GatewayUnavailableReason.
 const (
+	GatewayUnavailableReasonCatalogPolicy             GatewayUnavailableReason = "catalog_policy"
 	GatewayUnavailableReasonChanged                   GatewayUnavailableReason = "changed"
 	GatewayUnavailableReasonCurationStale             GatewayUnavailableReason = "curation_stale"
 	GatewayUnavailableReasonGone                      GatewayUnavailableReason = "gone"
@@ -769,6 +773,8 @@ const (
 // Valid indicates whether the value is a known member of the GatewayUnavailableReason enum.
 func (e GatewayUnavailableReason) Valid() bool {
 	switch e {
+	case GatewayUnavailableReasonCatalogPolicy:
+		return true
 	case GatewayUnavailableReasonChanged:
 		return true
 	case GatewayUnavailableReasonCurationStale:
@@ -804,6 +810,7 @@ const (
 	LinkTargetTypeAutomationTokens         LinkTargetType = "automation_tokens"
 	LinkTargetTypeGateways                 LinkTargetType = "gateways"
 	LinkTargetTypeNotificationSettings     LinkTargetType = "notification_settings"
+	LinkTargetTypePersonalGateways         LinkTargetType = "personal_gateways"
 	LinkTargetTypeReviewQueue              LinkTargetType = "review_queue"
 	LinkTargetTypeServer                   LinkTargetType = "server"
 	LinkTargetTypeServers                  LinkTargetType = "servers"
@@ -837,6 +844,8 @@ func (e LinkTargetType) Valid() bool {
 	case LinkTargetTypeGateways:
 		return true
 	case LinkTargetTypeNotificationSettings:
+		return true
+	case LinkTargetTypePersonalGateways:
 		return true
 	case LinkTargetTypeReviewQueue:
 		return true
@@ -2433,7 +2442,10 @@ type CallRef struct {
 	Exists bool               `json:"exists"`
 	Id     openapi_types.UUID `json:"id"`
 	Name   string             `json:"name"`
-	Slug   string             `json:"slug"`
+
+	// Personal True for an existing personal gateway without an admin management page.
+	Personal bool   `json:"personal,omitempty"`
+	Slug     string `json:"slug"`
 }
 
 // CapabilityCounts defines model for CapabilityCounts.
@@ -2700,7 +2712,7 @@ type Gateway struct {
 	// Enabled Turned off, the endpoint answers 404 to everyone. A team gateway of an archived team also answers 404, and its capabilities are unavailable (team_archived), until the team is unarchived
 	Enabled bool `json:"enabled"`
 
-	// GrantCount Platform gateways' grants (0 for team gateways)
+	// GrantCount Platform gateways' grants (0 for team and personal gateways)
 	GrantCount int64              `json:"grantCount"`
 	Id         openapi_types.UUID `json:"id"`
 
@@ -2720,7 +2732,8 @@ type Gateway struct {
 	// Slug Immutable; the gateway's endpoint is /mcp/{slug}
 	//
 	// Example: support-tools
-	Slug string `json:"slug"`
+	Slug             string  `json:"slug"`
+	SuspensionReason *string `json:"suspensionReason,omitempty"`
 
 	// TeamId Team gateways only
 	TeamId   *openapi_types.UUID `json:"teamId,omitempty"`
@@ -2824,7 +2837,7 @@ type GatewayCreate struct {
 	// RateLimitPerMinute Absent or null: inherit. 422 invalid_limit (details.reason above_ceiling) above the ceiling of gateway_per_minute.
 	RateLimitPerMinute *int64 `json:"rateLimitPerMinute,omitempty"`
 
-	// Slug Unique across the platform, immutable
+	// Slug Immutable. Personal slugs are unique per owner. Team and platform slugs are global.
 	Slug string `json:"slug"`
 }
 
@@ -2910,8 +2923,9 @@ type GatewayOwnerKind string
 
 // GatewayPage defines model for GatewayPage.
 type GatewayPage struct {
-	Items      []Gateway `json:"items"`
-	NextCursor *string   `json:"nextCursor,omitempty"`
+	Allowance  *PersonalGatewayAllowance `json:"allowance,omitempty"`
+	Items      []Gateway                 `json:"items"`
+	NextCursor *string                   `json:"nextCursor,omitempty"`
 }
 
 // GatewayToolConstraint Exactly one of fixed (including null) or allowed. Values must satisfy the original property schema. Recursively, numbers must be finite and exactly value-round-trippable through standard JSON binary64 parsing and serialization; integral numbers must be safe integers (absolute value at most 9007199254740991). Ordinary 0.1 and 1e-1 are accepted; high-precision fractions, overflow and underflow are rejected, never silently rounded. Numeric spellings are at most 256 bytes. Projection additionally enforces cumulative compilation, validation and exact-arithmetic work budgets; expensive unsupported schemas or policies are refused as a whole. These authoring limits do not globally restrict unconstrained runtime arguments.
@@ -2979,7 +2993,7 @@ type LimitSettingsUpdate struct {
 	Items []PlatformRateLimitSetting `json:"items"`
 }
 
-// LinkTarget Where the web app goes for an item (docs/admin-overview.md, Link targets). server: the server page (team page for members, Admin > Servers for platform staff); servers: the team's server list; review_queue: Admin > Publishing; gateways: Admin > Gateways (the team's Gateways when teamSlug is set); service_account / service_accounts: the team's service accounts; automation_tokens: Admin > Automation tokens; team_automation_tokens: the team's Settings > Automation tokens; auth_providers: Admin > Auth providers; usage: Admin > Usage; notification_settings: Admin > Notifications; team_notification_settings: the team's Settings > Notifications; service_connections: the team's Service accounts > Connections tab; account_connections: Account > Connections; account_api_keys: Account > API keys; approval: the private receipt page.
+// LinkTarget Where the web app goes for an item (docs/admin-overview.md, Link targets). server: the server page (team page for members, Admin > Servers for platform staff); servers: the team's server list; review_queue: Admin > Publishing; personal_gateways: My gateways > Personal gateways. gateways: Admin > Gateways (the team's Gateways when teamSlug is set); service_account / service_accounts: the team's service accounts; automation_tokens: Admin > Automation tokens; team_automation_tokens: the team's Settings > Automation tokens; auth_providers: Admin > Auth providers; usage: Admin > Usage; notification_settings: Admin > Notifications; team_notification_settings: the team's Settings > Notifications; service_connections: the team's Service accounts > Connections tab; account_connections: Account > Connections; account_api_keys: Account > API keys; approval: the private receipt page.
 type LinkTarget struct {
 	// Id The object's ID for singular types (server, service_account, approval)
 	Id *string `json:"id,omitempty"`
@@ -3292,7 +3306,7 @@ type McpServerCreate struct {
 	// SendIdentity Send the signed identity token with forwarded calls (McpServer.sendIdentity). Omit for the default (decision 64) true, except authMode none on a public host (or one that can't be resolved), where it is false; POST .../mcp-servers/identity-default tells which. An explicit value is always kept
 	SendIdentity *bool `json:"sendIdentity,omitempty"`
 
-	// Slug Unique across the platform, immutable
+	// Slug Immutable. Personal slugs are unique per owner. Team and platform slugs are global.
 	Slug           string `json:"slug"`
 	TimeoutSeconds *int32 `json:"timeoutSeconds,omitempty"`
 
@@ -4117,6 +4131,16 @@ type PersonSecretSetup struct {
 // PersonSecretSetupStatus missing when nobody was chosen, or the person is no longer an active editor of the team, or their key was revoked or is for another address
 type PersonSecretSetupStatus string
 
+// PersonalGatewayAllowance defines model for PersonalGatewayAllowance.
+type PersonalGatewayAllowance struct {
+	CreationEnabled bool  `json:"creationEnabled"`
+	PerUserLimit    int32 `json:"perUserLimit"`
+
+	// PersonalCeiling A server's label (default internal) and a gateway's ceiling (default restricted: no ceiling). A gateway serves no capability of a server above its ceiling (unavailable reason sensitivity_exceeds_gateway). Public < internal < confidential < restricted.
+	PersonalCeiling Sensitivity `json:"personalCeiling"`
+	Used            int64       `json:"used"`
+}
+
 // PlatformRateLimit defines model for PlatformRateLimit.
 type PlatformRateLimit struct {
 	// BuiltInDefault The default before any platform admin changed it
@@ -4616,7 +4640,7 @@ type UsageBucket struct {
 	Start   time.Time    `json:"start"`
 }
 
-// UsageGroupBy team: the gateway's team (platform gateways are one row with key platform). day and hour are UTC buckets; hour allows at most 7 days.
+// UsageGroupBy team: the gateway's team (platform and personal gateways share the historical key platform). day and hour are UTC buckets; hour allows at most 7 days.
 type UsageGroupBy string
 
 // UsageMetrics defines model for UsageMetrics.
@@ -4644,7 +4668,7 @@ type UsagePrincipalKind string
 type UsageReport struct {
 	From time.Time `json:"from"`
 
-	// GroupBy team: the gateway's team (platform gateways are one row with key platform). day and hour are UTC buckets; hour allows at most 7 days.
+	// GroupBy team: the gateway's team (platform and personal gateways share the historical key platform). day and hour are UTC buckets; hour allows at most 7 days.
 	GroupBy UsageGroupBy `json:"groupBy"`
 
 	// RolledUpTo Calls up to this time are included (the rollup runs every 5 minutes); null before the first rollup
@@ -4844,7 +4868,7 @@ type UsageCapabilityParam = openapi_types.UUID
 // UsageFromParam defines model for UsageFromParam.
 type UsageFromParam = time.Time
 
-// UsageGroupByParam team: the gateway's team (platform gateways are one row with key platform). day and hour are UTC buckets; hour allows at most 7 days.
+// UsageGroupByParam team: the gateway's team (platform and personal gateways share the historical key platform). day and hour are UTC buckets; hour allows at most 7 days.
 type UsageGroupByParam = UsageGroupBy
 
 // UsageMethodParam defines model for UsageMethodParam.
@@ -5019,7 +5043,9 @@ type AdminListGatewayOptionsParams struct {
 // AdminListGatewaysParams defines parameters for AdminListGateways.
 type AdminListGatewaysParams struct {
 	// Q Case-insensitive substring match
-	Q         *SearchParam      `form:"q,omitempty" json:"q,omitempty"`
+	Q *SearchParam `form:"q,omitempty" json:"q,omitempty"`
+
+	// OwnerKind Filter shared gateways by team or platform. Personal gateways are excluded.
 	OwnerKind *GatewayOwnerKind `form:"ownerKind,omitempty" json:"ownerKind,omitempty"`
 
 	// Team Team slug or ID (team gateways of that team)
@@ -5385,7 +5411,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/admin/gateway-options (the `AdminListGatewayOptions` operationId).
 	AdminListGatewayOptions(ctx context.Context, params *AdminListGatewayOptionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AdminListGateways Every gateway, team and platform (platform admins and auditors)
+	// AdminListGateways Team and platform gateways (platform admins and auditors)
 	//
 	// Corresponds with GET /v1/admin/gateways (the `AdminListGateways` operationId).
 	AdminListGateways(ctx context.Context, params *AdminListGatewaysParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5408,7 +5434,7 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/admin/gateways (the `AdminCreateGateway` operationId).
 	AdminCreateGateway(ctx context.Context, body AdminCreateGatewayJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AdminGetGateway Any gateway
+	// AdminGetGateway A team or platform gateway
 	//
 	// Corresponds with GET /v1/admin/gateways/{gatewayId} (the `AdminGetGateway` operationId).
 	AdminGetGateway(ctx context.Context, gatewayId GatewayIdParam, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5431,7 +5457,7 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v1/admin/gateways/{gatewayId} (the `AdminUpdateGateway` operationId).
 	AdminUpdateGateway(ctx context.Context, gatewayId GatewayIdParam, params *AdminUpdateGatewayParams, body AdminUpdateGatewayJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AdminListGatewayCapabilities Any gateway's selection
+	// AdminListGatewayCapabilities A team or platform gateway's selection
 	//
 	// Corresponds with GET /v1/admin/gateways/{gatewayId}/capabilities (the `AdminListGatewayCapabilities` operationId).
 	AdminListGatewayCapabilities(ctx context.Context, gatewayId GatewayIdParam, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6108,7 +6134,7 @@ func (c *Client) AdminListGatewayOptions(ctx context.Context, params *AdminListG
 	return c.Client.Do(req)
 }
 
-// AdminListGateways Every gateway, team and platform (platform admins and auditors)
+// AdminListGateways Team and platform gateways (platform admins and auditors)
 //
 // Corresponds with GET /v1/admin/gateways (the `AdminListGateways` operationId).
 func (c *Client) AdminListGateways(ctx context.Context, params *AdminListGatewaysParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -6161,7 +6187,7 @@ func (c *Client) AdminCreateGateway(ctx context.Context, body AdminCreateGateway
 	return c.Client.Do(req)
 }
 
-// AdminGetGateway Any gateway
+// AdminGetGateway A team or platform gateway
 //
 // Corresponds with GET /v1/admin/gateways/{gatewayId} (the `AdminGetGateway` operationId).
 func (c *Client) AdminGetGateway(ctx context.Context, gatewayId GatewayIdParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -6214,7 +6240,7 @@ func (c *Client) AdminUpdateGateway(ctx context.Context, gatewayId GatewayIdPara
 	return c.Client.Do(req)
 }
 
-// AdminListGatewayCapabilities Any gateway's selection
+// AdminListGatewayCapabilities A team or platform gateway's selection
 //
 // Corresponds with GET /v1/admin/gateways/{gatewayId}/capabilities (the `AdminListGatewayCapabilities` operationId).
 func (c *Client) AdminListGatewayCapabilities(ctx context.Context, gatewayId GatewayIdParam, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10963,7 +10989,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/gateway-options (the `AdminListGatewayOptions` operationId).
 	AdminListGatewayOptionsWithResponse(ctx context.Context, params *AdminListGatewayOptionsParams, reqEditors ...RequestEditorFn) (*AdminListGatewayOptionsResponse, error)
 
-	// AdminListGatewaysWithResponse Every gateway, team and platform (platform admins and auditors)
+	// AdminListGatewaysWithResponse Team and platform gateways (platform admins and auditors)
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10988,7 +11014,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/gateways (the `AdminCreateGateway` operationId).
 	AdminCreateGatewayWithResponse(ctx context.Context, body AdminCreateGatewayJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminCreateGatewayResponse, error)
 
-	// AdminGetGatewayWithResponse Any gateway
+	// AdminGetGatewayWithResponse A team or platform gateway
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -11013,7 +11039,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v1/admin/gateways/{gatewayId} (the `AdminUpdateGateway` operationId).
 	AdminUpdateGatewayWithResponse(ctx context.Context, gatewayId GatewayIdParam, params *AdminUpdateGatewayParams, body AdminUpdateGatewayJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminUpdateGatewayResponse, error)
 
-	// AdminListGatewayCapabilitiesWithResponse Any gateway's selection
+	// AdminListGatewayCapabilitiesWithResponse A team or platform gateway's selection
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -16196,7 +16222,7 @@ func (c *ClientWithResponses) AdminListGatewayOptionsWithResponse(ctx context.Co
 	return ParseAdminListGatewayOptionsResponse(rsp)
 }
 
-// AdminListGatewaysWithResponse Every gateway, team and platform (platform admins and auditors)
+// AdminListGatewaysWithResponse Team and platform gateways (platform admins and auditors)
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -16239,7 +16265,7 @@ func (c *ClientWithResponses) AdminCreateGatewayWithResponse(ctx context.Context
 	return ParseAdminCreateGatewayResponse(rsp)
 }
 
-// AdminGetGatewayWithResponse Any gateway
+// AdminGetGatewayWithResponse A team or platform gateway
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -16282,7 +16308,7 @@ func (c *ClientWithResponses) AdminUpdateGatewayWithResponse(ctx context.Context
 	return ParseAdminUpdateGatewayResponse(rsp)
 }
 
-// AdminListGatewayCapabilitiesWithResponse Any gateway's selection
+// AdminListGatewayCapabilitiesWithResponse A team or platform gateway's selection
 //
 // Returns a wrapper object for the known response body format(s).
 //

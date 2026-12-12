@@ -85,8 +85,23 @@ func (s *Service) ListRules(ctx context.Context, a authz.Actor, ref string, offs
 		if e != nil {
 			return e
 		}
+		if len(rows) == 0 {
+			return nil
+		}
+		ids := make([]uuid.UUID, len(rows))
+		for i, row := range rows {
+			ids[i] = row.ID
+		}
+		selectors, e := q.ListApproversForRules(ctx, ids)
+		if e != nil {
+			return e
+		}
+		byRule := make(map[uuid.UUID][]dbgen.ApprovalRuleApprover, len(rows))
+		for _, selector := range selectors {
+			byRule[selector.RuleID] = append(byRule[selector.RuleID], selector)
+		}
 		for _, row := range rows {
-			r, e := loadRule(ctx, q, row)
+			r, e := ruleWithApprovers(row, byRule[row.ID])
 			if e != nil {
 				return e
 			}

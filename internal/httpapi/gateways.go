@@ -34,10 +34,16 @@ func (a *api) gatewayRoutes() []route {
 	}
 }
 
-// gatewayAdminRoutes: every gateway, platform gateways' grants and calls.
+// gatewayAdminRoutes: team and platform gateways, platform gateways' grants and calls.
 func (a *api) gatewayAdminRoutes() []route {
 	const base = "/v1/admin/gateways"
 	return []route{
+		{"GET", "/v1/admin/settings/personal-gateways", a.admin(a.personalSettings)},
+		{"PUT", "/v1/admin/settings/personal-gateways", a.admin(a.personalSettings)},
+		{"GET", "/v1/admin/mcp-servers/{serverId}/catalog-access", a.admin(a.catalogAccess)},
+		{"PUT", "/v1/admin/mcp-servers/{serverId}/catalog-access", a.admin(a.catalogAccess)},
+		{"GET", "/v1/admin/personal-gateways", a.admin(a.inspectPersonal)},
+		{"PUT", "/v1/admin/personal-gateways/{gatewayId}/moderation", a.admin(a.moderatePersonal)},
 		{"GET", base, a.admin(a.adminListGateways)},
 		{"POST", base, a.admin(a.adminCreateGateway)},
 		{"GET", base + "/{gatewayId}", a.admin(a.adminGetGateway)},
@@ -55,7 +61,16 @@ func (a *api) gatewayAdminRoutes() []route {
 
 // meGatewayRoutes: what the caller can connect to, and their API keys.
 func (a *api) meGatewayRoutes() []route {
+	const base = "/v1/me/personal-gateways"
 	return []route{
+		{"GET", base, a.session(a.listPersonalGateways)},
+		{"POST", base, a.session(a.createPersonalGateway)},
+		{"GET", base + "/{gatewayId}", a.session(a.getPersonalGateway)},
+		{"PATCH", base + "/{gatewayId}", a.session(a.updatePersonalGateway)},
+		{"DELETE", base + "/{gatewayId}", a.session(a.deletePersonalGateway)},
+		{"GET", base + "/{gatewayId}/capabilities", a.session(a.listPersonalGatewayCapabilities)},
+		{"PUT", base + "/{gatewayId}/capabilities", a.session(a.setPersonalGatewayCapabilities)},
+		{"GET", "/v1/me/personal-gateway-options", a.session(a.listPersonalGatewayOptions)},
 		{"GET", "/v1/me/gateways", a.session(a.listMyGateways)},
 		{"GET", "/v1/me/gateways/{gatewayId}", a.session(a.getMyGateway)},
 		{"GET", "/v1/me/api-keys", a.session(a.listMyApiKeys)},
@@ -67,12 +82,20 @@ func (a *api) meGatewayRoutes() []route {
 // mcpRoutes: the MCP endpoint and the identity keys, outside OpenAPI.
 func (a *api) mcpRoutes() []route {
 	return []route{
+		{"", "/mcp/{namespace}/{owner}/{slug}", personalEndpoint(a.serveMCP)},
 		{"POST", "/mcp/{slug}", http.HandlerFunc(a.serveMCP)},
 		{"GET", "/mcp/{slug}", http.HandlerFunc(a.serveMCP)},
 		{"DELETE", "/mcp/{slug}", http.HandlerFunc(a.serveMCP)},
 		// All other methods must reach the fail-closed inbound-header guard too.
 		{"", "/mcp/{slug}", http.HandlerFunc(a.serveMCP)},
 		{"GET", "/.well-known/jwks.json", http.HandlerFunc(a.jwks)},
+	}
+}
+
+func personalEndpoint(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.SetPathValue("slug", r.PathValue("namespace")+"/"+r.PathValue("owner")+"/"+r.PathValue("slug"))
+		next(w, r)
 	}
 }
 
@@ -118,11 +141,11 @@ func gatewayListParams(w http.ResponseWriter, r *http.Request) (gateways.ListPar
 	return p, limit, true
 }
 
-func (a *api) writeGatewayPage(w http.ResponseWriter, r *http.Request, rows []gateways.View, err error, limit int32) {
+func (a *api) writeGatewayPage(w http.ResponseWriter, r *http.Request, rows []gateways.View, err error, limit int32, allowance *apitypes.PersonalGatewayAllowance) {
 	if failed(w, r, err) {
 		return
 	}
-	page := apitypes.GatewayPage{Items: []apitypes.Gateway{}}
+	page := apitypes.GatewayPage{Allowance: allowance, Items: []apitypes.Gateway{}}
 	if len(rows) > int(limit) {
 		rows = rows[:limit]
 		last := rows[len(rows)-1].Gateway
@@ -235,7 +258,7 @@ func (a *api) listTeamGateways(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := a.Gateways.ListTeam(r.Context(), a.actor(r), r.PathValue("team"), p)
-	a.writeGatewayPage(w, r, rows, err, limit)
+	a.writeGatewayPage(w, r, rows, err, limit, nil)
 }
 
 func (a *api) createTeamGateway(w http.ResponseWriter, r *http.Request) {

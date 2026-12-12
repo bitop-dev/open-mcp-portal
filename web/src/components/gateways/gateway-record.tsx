@@ -66,12 +66,19 @@ export function GatewayRecord({ gateway, scope, abilities, notices, links = [] }
         { label: "Capabilities", value: capabilityCount(gateway.capabilityCount) },
         ...(platform ? [{ label: "Grants", value: grantCountLabel(gateway.grantCount) }] : []),
       ]}
-      primaryAction={abilities.canToggle ? <SwitchButton gateway={gateway} scope={scope} /> : undefined}
+      primaryAction={
+        scope.kind === "personal" && gateway.enabled ? (
+          <Button render={<Link to="/gateways/$gatewayId" params={{ gatewayId: gateway.id }} />}>Connect</Button>
+        ) : abilities.canToggle ? (
+          <SwitchButton gateway={gateway} scope={scope} />
+        ) : undefined
+      }
       menuLabel="More gateway actions"
       menuActions={links}
       notices={
         <>
-          {scope.kind === "team" && !gateway.enabled && <TurnedOffNotice canEdit={abilities.canEdit} />}
+          {gateway.suspensionReason && <Alert tone="warning" title="Suspended by a platform administrator">{gateway.suspensionReason}</Alert>}
+          {!gateway.suspensionReason && scope.kind !== "admin" && !gateway.enabled && <TurnedOffNotice personal={scope.kind === "personal"} canEdit={abilities.canEdit} />}
           {notices}
         </>
       }
@@ -82,7 +89,7 @@ export function GatewayRecord({ gateway, scope, abilities, notices, links = [] }
         { value: "capabilities", label: "Capabilities", icon: <ListTree aria-hidden />, count: gateway.capabilityCount, content: <GatewayCapabilitiesTab {...props} /> },
         { value: "access", label: "Access", icon: <Users aria-hidden />, count: gateway.grantCount, hidden: !(platform && scope.kind === "admin"), content: <GatewayAccessTab gateway={gateway} abilities={abilities} /> },
         { value: "requests", label: "Requests", icon: <Shield aria-hidden />, hidden: !(platform && scope.kind === "admin"), content: <GatewayRequestSettings gatewayId={gateway.id} readOnly={!abilities.canManageGrants} /> },
-        { value: "activity", label: "Activity", icon: <Activity aria-hidden />, content: <GatewayActivityTab {...props} /> },
+        { value: "activity", label: "Activity", hidden: scope.kind === "personal", icon: <Activity aria-hidden />, content: <GatewayActivityTab {...props} /> },
         { value: "settings", label: "Settings", icon: <Settings2 aria-hidden />, content: <TabLoading><GatewaySettingsTab {...props} /></TabLoading> },
       ]}
     />
@@ -90,7 +97,8 @@ export function GatewayRecord({ gateway, scope, abilities, notices, links = [] }
 }
 
 /** A team gateway that's off, on the team's page: nobody can use it, and who can turn it on. */
-function TurnedOffNotice({ canEdit }: { canEdit: boolean }) {
+function TurnedOffNotice({ canEdit, personal }: { canEdit: boolean; personal: boolean }) {
+  if (personal) return <Alert tone="warning" title="Turned off">Your clients cannot connect. Turn this gateway on again in Settings.</Alert>;
   return (
     <Alert tone="warning" title="Turned off">
       {`Nobody can use this gateway: its endpoint answers “not found” and it's missing from everyone's My gateways. ${

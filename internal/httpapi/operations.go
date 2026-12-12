@@ -459,7 +459,7 @@ func toAPIUsageRef(r *usage.Ref) *apitypes.CallRef {
 	if r == nil {
 		return nil
 	}
-	return &apitypes.CallRef{Id: r.ID, Slug: r.Slug, Name: r.Name, Exists: r.Exists}
+	return &apitypes.CallRef{Id: r.ID, Slug: r.Slug, Name: r.Name, Exists: r.Exists, Personal: r.Personal}
 }
 
 func toAPIUsageReport(rep usage.Report) apitypes.UsageReport {

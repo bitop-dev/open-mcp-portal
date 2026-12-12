@@ -50,13 +50,15 @@ export function MyGatewayPage() {
         facts={
           <FactsLine
             items={[
-              { label: "From", value: gateway.ownerKind === "team" ? (gateway.teamName ?? "Team") : "Platform" },
+              { label: "From", value: gateway.ownerKind === "team" ? (gateway.teamName ?? "Team") : gateway.ownerKind === "personal" ? "Personal" : "Platform" },
               { label: "Offers you", value: capabilityCount(capabilities.length) },
             ]}
           />
         }
         actions={
-          mine && gateway.teamSlug ? (
+          gateway.ownerKind === "personal" ? (
+            <PageActions secondary={[{ label: "Manage gateway", render: <Link to="/gateways/personal/$gatewayId" params={{ gatewayId: gateway.id }} /> }]} />
+          ) : mine && gateway.teamSlug ? (
             <PageActions
               secondary={[{ label: "Open in your team", icon: <Network aria-hidden />, render: <Link to="/teams/$team/gateways/$gatewayId" params={{ team: gateway.teamSlug, gatewayId: gateway.id }} /> }]}
             />
@@ -68,7 +70,7 @@ export function MyGatewayPage() {
           {capturedNotice}
         </Alert>
       )}
-      <ConnectSection slug={gateway.slug} url={gateway.url} />
+      <ConnectSection personal={gateway.ownerKind === "personal"} slug={gateway.slug} url={gateway.url} />
       <NeededAccountsCard caps={capabilities} returnTo={`/gateways/${gateway.id}`} />
       <Card
         title="What it offers you"
@@ -83,7 +85,11 @@ export function MyGatewayPage() {
             size="compact"
             icon={<ListTree />}
             title="Nothing for you right now."
-            description="The gateway offers you no capabilities at the moment: none are selected, they need a higher team role, or their servers are unavailable."
+            description={
+              gateway.ownerKind === "personal"
+                ? "Check your selection in Manage gateway. Only approved, available capabilities appear here."
+                : "The gateway offers you no capabilities at the moment: none are selected, they need a higher team role, or their servers are unavailable."
+            }
           />
         ) : (
           <Stack gap={4}>

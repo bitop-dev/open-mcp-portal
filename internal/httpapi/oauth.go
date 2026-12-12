@@ -37,6 +37,7 @@ func (a *api) oauthRoutes() []route {
 		return a.oauthGate(name, perMinute, h)
 	}
 	return []route{
+		{"GET", "/.well-known/oauth-protected-resource/mcp/{namespace}/{owner}/{slug}", personalEndpoint(a.oauthResourceMetadata)},
 		{"GET", "/.well-known/oauth-protected-resource/mcp/{slug}", http.HandlerFunc(a.oauthResourceMetadata)},
 		{"GET", "/.well-known/oauth-authorization-server", http.HandlerFunc(a.oauthServerMetadata)},
 		{"GET", "/oauth/authorize", on("authorize", oauthRatePerMinute, a.oauthAuthorize)},
