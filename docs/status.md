@@ -1,13 +1,18 @@
 # Status and handoff
 
-Last updated 2026-12-12. Open MCP Portal **[v0.17.0](releases/v0.17.0.md) is published and verified**.
-The annotated tag points to `7237f2d4dcda`. The signed image is
-`ghcr.io/bitop-dev/open-mcp-portal@sha256:9ba009a4dfb4b86bad4c343cfc3b8d496c2e4766bce292d36981d9d38f9494a0`.
-See the [release evidence](releases/v0.17.0.md#evidence) and [agent handoff](agent-handoff.md).
+Last updated 2026-12-12. Open MCP Portal **[v0.17.1](releases/v0.17.1.md) is published and verified**.
+The annotated tag points to `68892ca4c944`. The signed image is
+`ghcr.io/bitop-dev/open-mcp-portal@sha256:05c6d0c41a5cb51d77bd35810e8ebccfd7dff5cfd195d64102469c11fd9ecdcc`.
+See the [release evidence](releases/v0.17.1.md#evidence) and [agent handoff](agent-handoff.md).
 Images through v0.15.2 remain at `ghcr.io/ncecere/open-mcp-portal`. v0.15.0 was tagged but never published.
 v1.0.0 remains the owner’s decision.
 
-## Current batch — v0.17.0 personal gateways and catalog policies
+## Current batch — v0.17.1 personal workspace
+
+PR #155 added **Personal → My workspace** at `/personal` for all signed-in users. The overview shows
+gateway usage and links to private endpoints. No migrations or new access grants are required from v0.17.0.
+
+### Upgrading from before v0.17.0
 
 PR #151 introduced owner-only gateways and administrative catalog controls under decisions 96–97 and migrations
 `00070`–`00071`. Before cutover, [inventory affected team gateways](deploy.md#upgrades) and explicitly approve any
