@@ -1,11 +1,20 @@
 # Status and handoff
 
-Last updated: 2026-12-03. Open MCP Portal **[v0.16.0](releases/v0.16.0.md) is published and verified**. It ships a four-wave hard-pass bug-fix and optimization sweep (PRs #141–#144, release PR #145): audit-stream/retention & credential fixes, gateway query-budget reduction, non-blocking provider refresh leases (#107), opt-in `UPSTREAM_CONNECTION_POOLING` (#105, Decision 95), SQL/loop optimizations, OpenAPI `audit.sink_*` events (#121), web UI fixes & 28-component pruning, zero Go complexity allowlist, test hardening (#118), and doc/CI cleanup (#122). Migrations `00068` and `00069` are expand-only. The annotated tag points to source `5d01245`; the verified image is `ghcr.io/bitop-dev/open-mcp-portal@sha256:82533d3c47d5ecfbdcb5eba7f3a4f4b7475e38e213f628cecbbcac8afa9c16bc`. Images through [v0.15.2](releases/v0.15.2.md) remain at `ghcr.io/ncecere/open-mcp-portal`. **v0.15.0 was tagged but never published** after its image scan failed. v1.0.0 remains the owner's decision. A fresh agent should read [agent-handoff.md](agent-handoff.md).
-(release notes: [v0.15.3](releases/v0.15.3.md), [releases/v0.10.0.md](releases/v0.10.0.md), [v0.9.0](releases/v0.9.0.md), [v0.8.0](releases/v0.8.0.md); earlier: [v0.7.0](releases/v0.7.0.md), [v0.6.0](releases/v0.6.0.md), [v0.5.1](releases/v0.5.1.md), [v0.5.0](releases/v0.5.0.md), [v0.4.0](releases/v0.4.0.md), [v0.3.3](releases/v0.3.3.md), [v0.3.2](releases/v0.3.2.md), [v0.3.1](releases/v0.3.1.md), [v0.3.0](releases/v0.3.0.md), [v0.2.2](releases/v0.2.2.md), [v0.2.1](releases/v0.2.1.md), [v0.2.0](releases/v0.2.0.md), the first release [v0.1.0](releases/v0.1.0.md)).
+Last updated 2026-12-12. Open MCP Portal **[v0.17.0](releases/v0.17.0.md) is published and verified**.
+The annotated tag points to `7237f2d4dcda`. The signed image is
+`ghcr.io/bitop-dev/open-mcp-portal@sha256:9ba009a4dfb4b86bad4c343cfc3b8d496c2e4766bce292d36981d9d38f9494a0`.
+See the [release evidence](releases/v0.17.0.md#evidence) and [agent handoff](agent-handoff.md).
+Images through v0.15.2 remain at `ghcr.io/ncecere/open-mcp-portal`. v0.15.0 was tagged but never published.
+v1.0.0 remains the owner’s decision.
 
-## Current batch: v0.16.0 hard-pass cleanup & optimization released (2026-12-03)
+## Current batch — v0.17.0 personal gateways and catalog policies
 
-PRs #141 (Wave 1), #142 (Wave 2), #143 (Wave 3), and #144 (Wave 4) shipped and closed #105, #107, #116, #117, #118, #119, #120, #121, #122, and #132–#140. Release PR #145 prepared `v0.16.0`; see the [release evidence](releases/v0.16.0.md#evidence) for candidate gates, Trivy scan, and publication verification.
+PR #151 introduced owner-only gateways and administrative catalog controls under decisions 96–97 and migrations
+`00070`–`00071`. Before cutover, [inventory affected team gateways](deploy.md#upgrades) and explicitly approve any
+published confidential or restricted servers they need. Block personal gateway creation until old replicas drain.
+Older binaries cannot enforce these controls or safely manage personal gateways.
+
+Decisions 98+ and migrations 72+ are unallocated. The main thread allocates them.
 
 Remaining follow-ups:
 
@@ -15,10 +24,14 @@ Remaining follow-ups:
 - #42 Helm when a pilot needs it.
 - Real-world evidence #13–#20 (owner).
 
-**[v0.17.0 candidate](releases/v0.17.0.md) personal gateways** use decisions 96–97 and migrations `00070`–`00071`. Follow the [upgrade procedure](deploy.md#upgrades) to block creation until old replicas drain. Older binaries do not understand personal ownership and should
-not serve traffic against databases containing personal gateways.
+### Prior batch — v0.16.0 hardening and optimization (2026-12-03)
 
-Decisions 98+ and migrations 72+ are unallocated. The main thread allocates them.
+PRs #141–#144, release PR #145): audit-stream/retention & credential fixes, gateway query-budget reduction, non-blocking provider refresh leases (#107), opt-in `UPSTREAM_CONNECTION_POOLING` (#105, Decision 95), SQL/loop optimizations, OpenAPI `audit.sink_*` events (#121), web UI fixes & 28-component pruning, zero Go complexity allowlist, test hardening (#118), and doc/CI cleanup (#122). Migrations `00068` and `00069` are expand-only. The annotated tag points to source `5d01245`; the verified image is `ghcr.io/bitop-dev/open-mcp-portal@sha256:82533d3c47d5ecfbdcb5eba7f3a4f4b7475e38e213f628cecbbcac8afa9c16bc`. Images through [v0.15.2](releases/v0.15.2.md) remain at `ghcr.io/ncecere/open-mcp-portal`. **v0.15.0 was tagged but never published** after its image scan failed. v1.0.0 remains the owner's decision. A fresh agent should read [agent-handoff.md](agent-handoff.md).
+(release notes: [v0.15.3](releases/v0.15.3.md), [releases/v0.10.0.md](releases/v0.10.0.md), [v0.9.0](releases/v0.9.0.md), [v0.8.0](releases/v0.8.0.md); earlier: [v0.7.0](releases/v0.7.0.md), [v0.6.0](releases/v0.6.0.md), [v0.5.1](releases/v0.5.1.md), [v0.5.0](releases/v0.5.0.md), [v0.4.0](releases/v0.4.0.md), [v0.3.3](releases/v0.3.3.md), [v0.3.2](releases/v0.3.2.md), [v0.3.1](releases/v0.3.1.md), [v0.3.0](releases/v0.3.0.md), [v0.2.2](releases/v0.2.2.md), [v0.2.1](releases/v0.2.1.md), [v0.2.0](releases/v0.2.0.md), the first release [v0.1.0](releases/v0.1.0.md)).
+
+## Current batch: v0.16.0 hard-pass cleanup & optimization released (2026-12-03)
+
+PRs #141 (Wave 1), #142 (Wave 2), #143 (Wave 3), and #144 (Wave 4) shipped and closed #105, #107, #116, #117, #118, #119, #120, #121, #122, and #132–#140. Release PR #145 prepared `v0.16.0`; see the [release evidence](releases/v0.16.0.md#evidence) for candidate gates, Trivy scan, and publication verification.
 
 ### Prior batch: v0.15.3 maintenance released (2026-11-21)
 
