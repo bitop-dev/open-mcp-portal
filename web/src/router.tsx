@@ -122,6 +122,7 @@ const approvalsRoute = createRoute({ getParentRoute: () => appRoute, path: "appr
 const approvalRoute = createRoute({ getParentRoute: () => appRoute, path: "approvals/$approvalId", component: lazy(pages.approvals, "ApprovalPage") });
 const accessRequestsRoute = createRoute({ getParentRoute: () => appRoute, path: "access-requests", component: lazy(pages.accessRequests, "AccessRequestsPage") });
 const accessRequestRoute = createRoute({ getParentRoute: () => appRoute, path: "access-requests/$requestId", component: lazy(pages.accessRequests, "AccessRequestPage") });
+const personalRoute = createRoute({ getParentRoute: () => appRoute, path: "personal", component: lazy(pages.home, "PersonalOverview") });
 const homeRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: lazy(pages.home, "HomePage") });
 const sessionsRoute = createRoute({ getParentRoute: () => appRoute, path: "settings/sessions", component: lazy(pages.account, "SessionsPage") });
 const profileRoute = createRoute({ getParentRoute: () => appRoute, path: "settings/profile", component: lazy(pages.account, "ProfilePage") });
@@ -267,6 +268,7 @@ const adminTabs = <P extends string, T extends string>(path: P, tabs: readonly T
 
 const appTree = appRoute.addChildren([
   homeRoute,
+  personalRoute,
   approvalsRoute,
   approvalRoute,
   accessRequestsRoute,

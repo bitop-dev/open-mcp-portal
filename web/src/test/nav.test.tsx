@@ -2,7 +2,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { currentGroups } from "../components/layout/admin-groups";
 import { documentTitle, fitCrumbs } from "../components/layout/breadcrumbs";
-import { activeAdminGroup, adminNav, adminSections, teamAccess, teamNavFor, workspaceNav } from "../components/layout/nav";
+import { activeAdminGroup, adminNav, adminSections, personalNav, teamAccess, teamNavFor, workspaceNav } from "../components/layout/nav";
 import { router } from "../router";
 import { meFor, myTeam, team } from "./fixtures";
 import { mockApi, shellRoutes } from "./harness";
@@ -13,7 +13,7 @@ const routePaths = () => Object.keys(router.routesByPath).map((p) => (p.length >
 describe("navigation lists", () => {
   it("point only at registered routes (no placeholders or dead links)", () => {
     const paths = routePaths();
-    const all = [...workspaceNav.map((n) => n.to), ...teamNavFor(meFor("none", "owner"), team.slug).map((n) => n.to), ...adminNav.map((n) => n.to)];
+    const all = [...personalNav.map((n) => n.to), ...workspaceNav.map((n) => n.to), ...teamNavFor(meFor("none", "owner"), team.slug).map((n) => n.to), ...adminNav.map((n) => n.to)];
     for (const to of all) expect(paths, to).toContain(to);
   });
 
@@ -164,6 +164,6 @@ describe("workspace sidebar", () => {
     await router.navigate({ to: "/" });
     await screen.findByRole("heading", { level: 1, name: "Welcome, Una" });
     expect(screen.getByRole("button", { name: /Current workspace:\s*Platform Tools/ })).toBeInTheDocument();
-    expect(localStorage.getItem("omp.lastTeam")).toBe(team.slug);
+    expect(localStorage.getItem(`omp.lastTeam.${meFor().user.id}`)).toBe(team.slug);
   });
 });

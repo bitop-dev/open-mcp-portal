@@ -141,8 +141,12 @@ GET               /.well-known/jwks.json                                 (outsid
 - Admin › Gateways: same plus Access (grants: teams, users, SSO groups) and the platform-wide call log.
 - Admin › MCP servers › Add MCP server opens registration for an active team where the admin is an
   editor or above. Teams remain accountable for servers. Publication follows the existing approval policy.
-- Workspace › Catalog › Create personal gateway opens the creation form. My gateways › Personal gateways
-  includes disabled endpoints so the owner can enable them again.
+- Home and the workspace switcher both offer Personal › My workspace (`/personal`) to every signed-in
+  user. The overview shows gateway usage and up to three endpoints. The Personal sidebar links to
+  Overview, Catalog, Gateways, API keys and Connected accounts (the existing My connections page).
+  Shared pages use the last selected active team or default to Personal. Archived teams remain selectable.
+- Personal › Gateways includes disabled endpoints so the owner can enable them again. Catalog › Create
+  personal gateway opens the creation form when policy and quota allow it.
 - Workspace › My gateways: everything the person can use, with connect snippets.
 - Account › API keys (if Q1 = yes).
 

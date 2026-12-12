@@ -30,6 +30,14 @@ function pageGroup(navigate: Navigate, me: Me, slug: string | undefined, mine: M
   const items: Item[] = [
     ...workspaceNav.map((n) => ({ id: "page:" + n.to, label: n.label, icon: n.icon, hint: "Page", keywords: n.keywords, onSelect: () => void navigate({ to: n.to }) })),
     {
+      id: "my-workspace",
+      label: "My workspace",
+      icon: icon(User),
+      hint: "Personal",
+      keywords: ["personal", "overview"],
+      onSelect: () => void navigate({ to: "/personal" }),
+    },
+    {
       id: "profile",
       label: "Profile",
       icon: icon(User),
@@ -58,7 +66,7 @@ function pageGroup(navigate: Navigate, me: Me, slug: string | undefined, mine: M
       label: terms.myConnections,
       icon: icon(Link2),
       hint: "Page",
-      keywords: ["account", "connections", "connect", "github", "google", "oauth", "provider", "token", "disconnect", "reconnect", "authorize", "scopes"],
+      keywords: ["account", "connected accounts", "connections", "connect", "github", "google", "oauth", "provider", "token", "disconnect", "reconnect", "authorize", "scopes"],
       onSelect: () => void navigate({ to: "/settings/connections" }),
     },
     {

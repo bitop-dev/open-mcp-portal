@@ -14,7 +14,7 @@ import { useCapabilities } from "./location";
 import { AdminHeader, ModeSwitch, type Mode } from "./mode-switch";
 import { TeamSwitcher } from "./team-switcher";
 import { ThemeMenuGroup } from "./theme";
-import { activeAdminGroup, adminSections, teamNavFor, workspaceNav } from "./nav";
+import { activeAdminGroup, adminSections, personalNav, teamNavFor, workspaceNav } from "./nav";
 import { useAdminGroups } from "./admin-groups";
 
 export function AppSidebar({ me, mode, active }: { me: Me; mode: Mode; active: ActiveTeam }) {
@@ -77,16 +77,25 @@ export function AppSidebar({ me, mode, active }: { me: Me; mode: Mode; active: A
   );
 }
 
-/** Workspace: the same shape on every page: the workspace's pages, then the active team's. */
+/** Shared pages, then the selected workspace. Show Catalog once in either mode. */
 function WorkspaceNav({ me, active }: { me: Me; active: ActiveTeam }) {
   const slug = active.slug;
+  const personalGateway = useRouterState({ select: (s) => s.location.pathname.startsWith("/gateways/personal") });
+  const shared = slug ? workspaceNav : workspaceNav.filter((item) => item.to !== "/catalog");
   return (
     <>
       <SidebarSection label="Workspace">
-        {workspaceNav.map((item) => (
-          <SidebarItem key={item.to} icon={item.icon} label={item.label} render={<Link to={item.to} activeOptions={{ exact: item.exact ?? false }} />} />
+        {shared.map((item) => (
+          <SidebarItem key={item.to} icon={item.icon} label={item.label} render={<Link to={item.to} activeOptions={{ exact: item.exact ?? (item.to === "/gateways" && personalGateway) }} />} />
         ))}
       </SidebarSection>
+      {!slug && (
+        <SidebarSection label="Personal">
+          {personalNav.map((item) => (
+            <SidebarItem key={item.to} icon={item.icon} label={item.label} render={<Link to={item.to} />} />
+          ))}
+        </SidebarSection>
+      )}
       {slug && (
         <SidebarSection label={active.name ?? "Team"}>
           {teamNavFor(me, slug).map((item) => (

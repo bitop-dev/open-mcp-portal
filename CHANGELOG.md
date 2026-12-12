@@ -6,6 +6,11 @@ Notable changes to Open MCP Portal, one entry per release. Design notes for each
 The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, minor releases may include
 breaking changes; the entry says how to adapt.
 
+## [0.17.1] - 2026-12-12
+
+- Added **Personal → My workspace** to Home and the workspace switcher. The overview shows gateway usage and links to personal gateways, Catalog, API keys and Connected accounts.
+- Remember the selected team separately for each user. Shared pages default to Personal when there is no saved active team.
+
 ## [0.17.0] - 2026-12-12
 
 - Updated the toolchain and container builder to Go 1.26.12 and golang.org/x/net to v0.64.0 for security fixes.

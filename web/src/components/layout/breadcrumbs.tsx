@@ -88,6 +88,7 @@ function useTrail({ routeId, params }: Location, canAdmin: boolean): BreadcrumbI
   const providerId = routeId === "/app/admin/auth-providers/$providerId" ? params.providerId : undefined;
   const provider = useQuery({ ...adminAuthProviderQuery(providerId ?? ""), enabled: canAdmin && !!providerId });
 
+  if (routeId === "/app/personal") return [{ label: "My workspace", icon: icon(User) }];
   if (routeId === "/app/") return [{ label: terms.home, icon: icon(Home) }];
   // From the account menu: the page itself, not "Home".
   if (routeId === "/app/settings/sessions") return [{ label: "Sessions", icon: icon(User) }];
@@ -103,7 +104,7 @@ function useTrail({ routeId, params }: Location, canAdmin: boolean): BreadcrumbI
   if (routeId === "/app/access-requests/$requestId") return [{ label: "Access requests", render: <Link to="/access-requests" /> }, { label: `Request ${params.requestId ?? ""}` }];
   if (routeId === "/app/gateways/personal" || routeId === "/app/gateways/personal/$gatewayId") {
     return [
-      { label: terms.myGateways, icon: icon(Network), render: <Link to="/gateways" /> },
+      { label: "My workspace", icon: icon(User), render: <Link to="/personal" /> },
       { label: "Personal gateways", render: gatewayId ? <Link to="/gateways/personal" /> : undefined },
       ...(gatewayId && !isNotFound(personal.error) ? [{ label: personal.data?.name ?? <VisuallyHidden>Gateway</VisuallyHidden> }] : []),
     ];

@@ -14,7 +14,7 @@
  *   3. add its breadcrumb in breadcrumbs.tsx.
  * Only list pages that exist: no placeholders or "coming soon" links.
  */
-import { Activity, BadgeCheck, BarChart3, Bell, Bot, Eraser, FileClock, Gauge, Home, KeySquare, LayoutDashboard, Library, Network, Server, Settings, ShieldCheck, Terminal, Timer, UserCog, Users, UsersRound, Waypoints } from "lucide-react";
+import { Activity, BadgeCheck, BarChart3, Bell, Bot, Eraser, FileClock, Gauge, Home, KeySquare, LayoutDashboard, Library, Link2, Network, Server, Settings, ShieldCheck, Terminal, Timer, UserCog, Users, UsersRound, Waypoints } from "lucide-react";
 import { type ReactNode } from "react";
 import { terms } from "../../lib/terms";
 import { type Me } from "../../session";
@@ -35,6 +35,18 @@ export const workspaceNav: WorkspaceNavItem[] = [
   { to: "/catalog", label: terms.catalog, icon: icon(Library), keywords: ["mcp", "servers", "published", "tools", "resources", "prompts", "browse"] },
   { to: "/gateways", label: terms.myGateways, icon: icon(Network), keywords: ["gateway", "connect", "mcp", "url", "claude", "vs code", "cursor", "tools", "access"] },
 ];
+
+export const personalConnections = [
+  { to: "/settings/api-keys", label: terms.apiKeys, icon: icon(KeySquare) },
+  { to: "/settings/connections", label: "Connected accounts", icon: icon(Link2) },
+] as const;
+
+export const personalNav = [
+  { to: "/personal", label: "Overview", icon: icon(LayoutDashboard) },
+  { to: "/catalog", label: terms.catalog, icon: icon(Library) },
+  { to: "/gateways/personal", label: "Gateways", icon: icon(Network) },
+  ...personalConnections,
+] as const;
 
 /* ---------------- team ---------------- */
 

@@ -31,7 +31,7 @@ describe("app shell", () => {
     expect(within(portal).getByRole("link", { name: "Workspace" })).toHaveAttribute("aria-current", "page");
     expect(within(portal).getByRole("link", { name: "Admin" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Home");
-    expect(screen.getByRole("button", { name: /Current workspace:\s*Platform Tools/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Current workspace:\s*My workspace/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Account:\s*Una User/ })).toBeInTheDocument();
     expect(document.title).toBe("Home · Open MCP Portal");
 
@@ -46,7 +46,7 @@ describe("app shell", () => {
     expect(screen.getByText(/Acme Tools Hub is where your teams register/)).toBeInTheDocument();
   });
 
-  it("gives someone without a team a friendly explanation, their own initials and a team request only when configured", async () => {
+  it("gives someone without a team a friendly explanation, a personal workspace and a team request only when configured", async () => {
     mockApi(shellRoutes("none", null));
     const first = renderApp("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Welcome, Una" })).toBeInTheDocument();
@@ -55,12 +55,11 @@ describe("app shell", () => {
     // Without a request form or help link: ask a platform admin.
     expect(screen.getByText(/To join a team, ask one of its owners to add you\. Not sure who\? Ask a platform admin\./)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Request a new team" })).toBeNull();
-    const switcher = screen.getByRole("button", { name: /Current workspace:\s*Una User/ });
-    expect(switcher).toHaveTextContent("UU");
-    expect(switcher).toHaveTextContent("No team yet");
+    const switcher = screen.getByRole("button", { name: /Current workspace:\s*My workspace/ });
+    expect(switcher).toHaveTextContent("Personal");
     // No team section in the sidebar, and no admin card.
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(within(nav).queryByRole("link", { name: "Overview" })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/personal");
     expect(screen.queryByText("Platform administration")).toBeNull();
     expect(await axe(first.container)).toHaveNoViolations();
     first.unmount();
@@ -209,8 +208,8 @@ describe("command palette", () => {
   it("lists admin pages for platform staff only", async () => {
     const u = userEvent.setup();
     mockApi({ ...shellRoutes("none"), "GET /v1/me": () => meFor("none") });
-    renderApp("/");
-    await screen.findByRole("heading", { level: 1, name: "Welcome, Una" });
+    renderApp(`/teams/${team.slug}`);
+    await screen.findByRole("heading", { level: 1, name: team.name });
     await u.keyboard("{Control>}k{/Control}");
     const dialog = await screen.findByRole("dialog", { name: "Command palette" });
     await u.type(within(dialog).getByRole("combobox", { name: "Command palette" }), "audit");
