@@ -155,7 +155,9 @@ function Moderation({ gateway: g, close }: { gateway: Inspection; close: () => v
         <Field label="Reason" description="Recorded in the audit log. The owner sees the suspension reason.">
           <Textarea maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
-        {isRevisionConflict(save.error) ? <Alert tone="warning">This gateway changed. Close this dialog and inspect it again before applying an action.</Alert> : save.error && <ErrorAlert error={save.error} title="Couldn't apply this action" />}
+        {isRevisionConflict(save.error) ? (
+          <Alert tone="warning">This gateway changed. Close this dialog and inspect it again before applying an action.</Alert>
+        ) : save.error && <ErrorAlert error={save.error} title="Couldn't apply this action" />}
       </Stack>
     </Dialog>
   );

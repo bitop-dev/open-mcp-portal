@@ -82,7 +82,9 @@ function AccessForm({ serverId, saved, canEdit }: { serverId: string; saved: Acc
       </SettingsSection>
       {(!form.inherited || saved.inherited) && <SettingsSection title="Permitted gateways"
         description={`Current sensitivity is ${sensitivityLabels[form.sensitivity]}. Saving an override approves these gateway types at this sensitivity. Platform and gateway ceilings still apply.`}>
-        {form.approvedSensitivity && raises(form.approvedSensitivity, form.sensitivity) && <Alert tone="warning">The last approval was for {sensitivityLabels[form.approvedSensitivity]}. A higher sensitivity requires fresh approval.</Alert>}
+        {form.approvedSensitivity && raises(form.approvedSensitivity, form.sensitivity) && (
+          <Alert tone="warning">The last approval was for {sensitivityLabels[form.approvedSensitivity]}. A higher sensitivity requires fresh approval.</Alert>
+        )}
         {canEdit && form.approvedSensitivity && raises(form.approvedSensitivity, form.sensitivity) && <Button onClick={() => edit({ approvedSensitivity: form.sensitivity })}>Review at current sensitivity</Button>}
         <Switch label="Personal gateways" checked={form.personal} disabled={disabled || form.audience === "managed"} onCheckedChange={(personal) => edit({ personal })} />
         <Switch label="Team gateways" checked={form.team} disabled={disabled} onCheckedChange={(team) => edit({ team })} />
