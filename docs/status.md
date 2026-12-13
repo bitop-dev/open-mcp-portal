@@ -1,13 +1,18 @@
 # Status and handoff
 
-Last updated 2026-12-12. Open MCP Portal **[v0.17.1](releases/v0.17.1.md) is published and verified**.
-The annotated tag points to `68892ca4c944`. The signed image is
-`ghcr.io/bitop-dev/open-mcp-portal@sha256:05c6d0c41a5cb51d77bd35810e8ebccfd7dff5cfd195d64102469c11fd9ecdcc`.
-See the [release evidence](releases/v0.17.1.md#evidence) and [agent handoff](agent-handoff.md).
+Last updated 2026-12-13. Open MCP Portal **[v0.17.2](releases/v0.17.2.md) is published and verified**.
+The annotated tag points to `0502d50c50da`. The signed image is
+`ghcr.io/bitop-dev/open-mcp-portal@sha256:8408dbda544376f593b8ffe2ed254f146254b618c4c13054106cebfcb5e8dfc0`.
+See the [release evidence](releases/v0.17.2.md#evidence) and [agent handoff](agent-handoff.md).
 Images through v0.15.2 remain at `ghcr.io/ncecere/open-mcp-portal`. v0.15.0 was tagged but never published.
 v1.0.0 remains the owner’s decision.
 
-## Current batch — v0.17.1 personal workspace
+## Current batch — v0.17.2 search and navigation
+
+PR #157 added authentication filters, server-side catalog status filtering and compact search controls.
+Phone layouts, catalog reviews and approval queues also changed. No new migrations are required from v0.17.1.
+
+### v0.17.1 personal workspace
 
 PR #155 added **Personal → My workspace** at `/personal` for all signed-in users. The overview shows
 gateway usage and links to private endpoints. No migrations or new access grants are required from v0.17.0.
